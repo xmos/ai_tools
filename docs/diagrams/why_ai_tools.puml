@@ -32,7 +32,7 @@ rectangle "<b>xcore tile</b>\nxcore.ai (XS3) / xcore-400 (VX4)" as tile #EEEEEE 
   rectangle "<b>Resources</b>\nports · timers · channels\nreal-time IO" as res #00C850
 }
 
-rectangle "<b>Flash / LPDDR</b>\noff-chip weights" as ext #CCCCCC
+rectangle "<b>Flash / LPDDR / SoC RAM</b>\nweights outside the tile" as ext #CCCCCC
 
 model -right-> ait
 ait -right-> tile

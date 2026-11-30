@@ -1,0 +1,41 @@
+@startuml where_ai_tools
+' Where the code of each ai_tools piece lives: every piece is built from all three repos.
+' Rows = pieces shipped in xmos-ai-tools, columns = repos.
+' Each row: $piece(name, ai_tools part, lib_tflite_micro part, lib_nn part).
+' Each part: $part(component, what it is for); join parts in one cell with "\n".
+' Padding lives inside $part (non-breaking spaces on every line, never trimmed after a line break), not after "|", so lines align.
+' Exact files: see maxpool_callstacks.puml.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam rectangle {
+  BorderColor transparent
+  BackgroundColor transparent
+}
+
+!$c_ai  = "#2B9CFF"
+!$c_tlm = "#A8D5FF"
+!$c_nn  = "#00C850"
+
+!function $part($name, $desc)
+  !return "<U+00A0><U+00A0><b>" + $name + "</b>  " + $desc + "<U+00A0>"
+!endfunction
+
+!procedure $piece($name, $ai, $tlm, $nn)
+|<#EEEEEE> <b>$name</b> |$ai|$tlm|$nn|
+!endprocedure
+
+rectangle t [
+Where does each piece live?   every piece of xmos-ai-tools is built from all three repos
+Two different "reference" codes:
+<back:$c_tlm> TFLM reference kernels </back> Google's portable kernels for standard TFLite ops that xformer leaves alone (host and device).
+<back:$c_nn> lib_nn C reference </back> the plain-C version of lib_nn's own VPU kernels; it replaces the assembly in host builds only.
+
+<#FFFFFF,#999999>|<#333333><color:white> Piece |<$c_ai> ai_tools |<$c_tlm> lib_tflite_micro  (submodule) |<$c_nn> lib_nn  (submodule) |
+$piece("Compiler", $part("xformer", "graph optimiser") + "\n" + $part("Python API", "xf.convert()"), $part("TFLMC", "generates the model C++") + "\n" + $part("TFLM + kernels", "let TFLMC run the model once"), $part("param builders", "kernel params + weight layout"))
+$piece("Host interpreter", $part("Python wrapper", "TFLMHostInterpreter"), $part("TFLM interpreter", "loads the .tflite, runs the ops") + "\n" + $part("TFLM reference kernels", "standard ops") + "\n" + $part("xcore kernel wrappers", "XC_* ops → lib_nn"), $part("lib_nn C reference", "same results as the VPU"))
+$piece("Device runtime", $part("CMake module", "links the runtime into your app") + "\n" + $part("prebuilt libs", "shipped in the wheel"), $part("TFLM, no interpreter", "runs the generated C++") + "\n" + $part("TFLM reference kernels", "standard ops") + "\n" + $part("xcore kernel wrappers", "XC_* ops → lib_nn, threads, flash"), $part("VPU assembly", "the fast kernels"))
+]
+@enduml

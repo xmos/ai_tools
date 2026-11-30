@@ -59,32 +59,35 @@ For each application program
  
    Replace the target with the board that yyou use.
  
-#. Next create a src directory with the following main.xc file inside it:
+#. Next create a src directory with the following main.cpp file inside it:
  
-   .. literalinclude:: ../../examples/app_flash_single_model/src/main.xc
+   .. literalinclude:: ../../examples/app_flash_single_model/src/main.cpp
  
 #. Move the output files ``model.tflite.cpp`` and ``model.tflite.h`` into
    the src directory.
  
-#. Create a Makefile with the following lines:
+#. Create a ``CMakeLists.txt`` with the following lines:
  
-   .. literalinclude:: ../../examples/app_flash_single_model/Makefile
+   .. literalinclude:: ../../examples/app_flash_single_model/CMakeLists.txt
+      :language: cmake
  
 #. Create a file ``config.xscope`` with the following lines:
  
    .. literalinclude:: ../../examples/app_flash_single_model/src/config.xscope
+      :language: xml
  
 #. Source the tools according to your platform (Windows: double click the
    tools icon; Mac: ``source /Applications/XMOS_XTC_<PATH>/Setenv`` Linux:
    ``pushd <PATH-TO-TOOLS>; source SetEnv; popd``)
  
-#. Run::
+#. Configure and build::
  
-     ``xmake``
+     cmake -G "Unix Makefiles" -B build
+     xmake -C build
  
 #. Plug an explorer board into your computer and run::
  
-     ``xrun --xscope bin/app.xe``
+     xrun --xscope bin/app_flash_single_model.xe
  
 #. This should run the network
 
@@ -121,54 +124,9 @@ The parameter files have to be assembled together into a single flash image
         param_files=["1.params", "2.params"]
     )
 
-We need a slightly different main.xc:
+We need a slightly different main.cpp:
 
   .. literalinclude:: ../../examples/app_flash_two_models/src/main.cpp
-
-* Move the output files ``model1.tflite.cpp``, ``model1.tflite.h``,
-  ``model2.tflite.cpp`` and ``model2.tflite.h`` into the src directory.
-
-Build and execute the binary
-
-Running two models on two separate cores
-----------------------------------------
-
-You need to translate the networks as before, but you need to provide a
-multi-core main file that instructs the tool-chain to create different parts
-of the program on each core. This multi-core main file is written in XC as
-follows:
-
-  .. literalinclude:: ../../examples/app_flash_4/src/main.xc
-
-If you have multiple Neural Networks, each of which wants to use flash,
-then the first thing to do is to transform each in turn::
-
-    xcore-opt source_model1.tflite -o model1.tflite --xcore-flash-image-file model1.params
-    xcore-opt source_model2.tflite -o model2.tflite --xcore-flash-image-file model2.params
-
-This creates eight files
-
-   * ``model1.tflite`` - optimized tflite model file for model 1
-   * ``model1.tflite.cpp`` - optimized C++ model file for model 1
-   * ``model1.tflite.h`` - C++ header file which provides API for model 1
-   * ``model1.params`` - A file containing all parameters for model 1
-   * ``model2.tflite`` - optimized tflite model file for model 2
-   * ``model2.tflite.cpp`` - optimized C++ model file for model 2
-   * ``model2.tflite.h`` - C++ header file which provides API for model 2
-   * ``model2.params`` - A file containing all parameters for model 2
-
-The parameter files have to be assembled together into a single flash image
-(the file that can be written to flash), for this use the
-``generate_flash()`` function via the Python interface.
-
-  .. code-block:: Python
-
-    from xmos_ai_tools import xformer as xf
-    xf.generate_flash(
-        output_file="xcore_flash_binary.out",
-        model_files=["model1.tflite", "model2.tflite"],
-        param_files=["1.params", "2.params"]
-    )
 
 * Move the output files ``model1.tflite.cpp``, ``model1.tflite.h``,
   ``model2.tflite.cpp`` and ``model2.tflite.h`` into the src directory.

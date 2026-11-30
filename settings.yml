@@ -5,12 +5,13 @@ title: 'AI tools documentation'
 version: 1.0.0
 
 documentation:
-  exclude_patterns_path: exclude-patterns.inc
-  root_doc: rst/index.rst
+  doc_dirname: docs
+  exclude_patterns_path: docs/exclude_patterns.inc
+  root_doc: docs/rst/index.rst
   latex_toc_depth: 1
   cognidox_part_number: XM-015210-UG
   pdfs:
-    rst/index.rst:
+    docs/rst/index.rst:
       pdf_title: '{{title}}'
       pdf_filename: 'ai_tools_v{{version}}'
 

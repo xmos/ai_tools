@@ -1,0 +1,93 @@
+@startuml maxpool_callstacks
+' MaxPool2D: who calls what, as three call-stack tables (compile / boot / invoke).
+' Generic: holds for any kernel size, stride and thread count. Device only.
+' Each row: $row(depth, call, repo, file, what it does). Depth 0 = outermost call.
+' Repos: ai = ai_tools, tlm = lib_tflite_micro, nn = lib_nn, app = your application.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam rectangle {
+  BorderColor transparent
+  BackgroundColor transparent
+}
+
+' ---- repo colours -------------------------------------------------------
+!$c_ai  = "#2B9CFF"
+!$c_tlm = "#A8D5FF"
+!$c_nn  = "#00C850"
+!$c_app = "#CCCCCC"
+
+' ---- table helpers ------------------------------------------------------
+!function $indent($d)
+  !$s = ""
+  !if $d > 0
+    !$i = 1
+    !while $i < $d
+      !$s = $s + "<U+2003>"
+      !$i = $i + 1
+    !endwhile
+    !$s = $s + "└ "
+  !endif
+  !return $s
+!endfunction
+
+!procedure $table($title)
+$title
+<#FFFFFF,#999999>|<#333333><color:white> Call |<#333333><color:white> Repo |<#333333><color:white> File |<#333333><color:white> What it does |
+!endprocedure
+
+!procedure $row($d, $call, $repo, $file, $what)
+| $indent($d)$call |<%get_variable_value("$c_" + $repo)>  $repo  |  $file | $what |
+!endprocedure
+
+' ---- common paths -------------------------------------------------------
+!$XF = "xformer/XCoreOptMain.cpp"
+!$K  = "lib_tflite_micro/src/tflite-xcore-kernels/xcore_maxpool2d.cc"
+!$GEN = "src/model.tflite.cpp"
+
+rectangle t [
+MaxPool2D: who calls what   one int8 MaxPool layer, from compiler to VPU
+Repo:  <back:$c_ai> ai </back> ai_tools   <back:$c_tlm> tlm </back> lib_tflite_micro   <back:$c_nn> nn </back> lib_nn   <back:$c_app> app </back> your application  ·  File paths are relative to that repo
+
+$table("1 · Compile: xcore-opt on your PC")
+$row(0, "main()", "ai", $XF + ":426", "read model.tflite into MLIR")
+$row(1, "runPassPipeline()", "ai", $XF + ":228", "run the xcore pass pipeline")
+$row(2, "ReplaceMaxPool2DPattern::matchAndRewrite()", "ai", "xformer/Transforms/ReplaceMaxPool2D.cpp:32", "replace TFL MaxPool2D with xc.maxpool2d")
+$row(3, "nn::AbstractKernel()  (once per thread)", "nn", "lib_nn/api/AbstractKernel.hpp", "split the output into one region per thread")
+$row(3, "nn::DerefInputFn()", "nn", "lib_nn/src/cpp/MemCpyFn.cpp:19", "compute how to find each window's start in the input")
+$row(3, "nn::MatMulDirectFn_DW()", "nn", "lib_nn/src/cpp/AggregateFn_DW.cpp:112", "compute how to step through one pooling window")
+$row(3, "nn::OT_int8_channelwise()", "nn", "lib_nn/api/OutputTransformFn.hpp:603", "compute how to write the result back as int8")
+$row(3, "rewriter.create~<MaxPool2DOp>()", "ai", "xformer/Transforms/ReplaceMaxPool2D.cpp:106", "save the param structs as raw bytes on the op")
+$row(2, "MaxPool2DOp::buildCustomOptions()", "ai", "xformer/Transforms/TranslateToCustomOp.cpp:259", "turn it into TFLite custom op 'XC_maxpool2d', bytes in its options")
+$row(1, "tflmc::TFLMC_Compiler()", "tlm", "tflite_micro_compiler/src/Api.cc:7", "load the optimised model into TFLM on the PC (called from [ai] XCoreOptMain.cpp:792)")
+$row(2, "MicroInterpreter::AllocateTensors()", "tlm", "tflite_micro_compiler/src/Compiler.cc:198", "plan the tensor arena and report its size")
+$row(1, "compiler.writeSource() / writeHeader()", "ai", $XF + ":797", "write model.tflite.cpp / .h, params as uint8_t arrays")
+
+$table("2 · Boot: model_init() on the device")
+$row(0, "main()", "app", "src/main.cpp", "call model_init() once")
+$row(1, "model_init() → model_init_with_paging()", "app", $GEN + " (generated)", "set up every node of the model")
+$row(2, "registrations[OP_XC_maxpool2d] = *Register_XC_maxpool2d()", "tlm", $K + ":165", "kernel linked in at build time, no lookup by name")
+$row(2, "registrations[op].init(ctx, custom_initial_data, size)", "app", $GEN, "hand the param bytes from compile time to the kernel")
+$row(3, "maxpool_2d::Init()", "tlm", $K + ":72", "build the kernel's op_data")
+$row(4, "getDeserializedParams~<...>()", "tlm", $K + ":93-107", "turn the bytes back into the lib_nn param structs")
+$row(4, "set memcopy_fn / aggregate_fn / output_transform_fn", "tlm", $K + ":108-111", "choose the lib_nn functions to call per pixel")
+$row(2, "registrations[op].prepare() → maxpool_2d::Prepare()", "tlm", $K + ":116", "nothing to do for MaxPool")
+
+$table("3 · Inference: model_invoke() on the device")
+$row(0, "main()", "app", "src/main.cpp", "call model_invoke() per inference")
+$row(1, "model_invoke()", "app", $GEN + " (generated)", "run the whole model")
+$row(2, "par_invoke_N()  (N = model thread count)", "tlm", "lib_tflite_micro/src/par_invoke_funcs.c", "start the helper threads, which wait for work")
+$row(3, "mg_InvokeSubgraph(0)", "app", $GEN, "loop over the nodes in order")
+$row(4, "registrations[op].invoke() = maxpool_2d::Eval()", "tlm", $K + ":120", "this node: MaxPool")
+$row(5, "thread_variable_setup()", "tlm", $K + ":150", "hand each helper thread its output region")
+$row(5, "thread_call()", "tlm", "lib_tflite_micro/src/thread_call.S", "run the worker on all threads, wait for all")
+$row(6, "maxpool2d_thread_worker()", "tlm", $K + ":38", "one call per thread, on that thread's region")
+$row(7, "nn::execute()", "nn", "lib_nn/src/cpp/Filter2D.cpp:48", "loop over the output pixels of this region")
+$row(8, "dconv_calc_output_pixel_slice()", "nn", "lib_nn/src/cpp/Filter2D.cpp:8", "loop over channel groups (one VPU pass each)")
+$row(9, "nn::memcpyfn_deref()", "nn", "lib_nn/src/cpp/MemCpyFn.cpp:24", "find the start of this pixel's window in the input")
+$row(9, "nn::maxpool_direct()", "nn", "lib_nn/src/cpp/MaxPool.cpp:54", "pick the implementation (VPU assembly on device)")
+$row(10, "maxpool_direct_asm", "nn", "lib_nn/src/asm/mat_mul_direct_int8_maxpool.S", "VPU: max over the window, a whole channel group at once")
+$row(9, "nn::otfn_int8_maxpool()", "nn", "lib_nn/src/cpp/OutputTransformFn.cpp:920", "store the results in the output tensor")
+]
+@enduml

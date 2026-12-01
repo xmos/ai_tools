@@ -1,0 +1,88 @@
+@startuml lib_nn_overview
+' What is in lib_nn and who uses which part.
+' Sections follow lib_nn's own docs (doc/rst/lib_nn.rst, "Library Structure").
+' Callers traced in xformer/Transforms/*.cpp and
+' lib_tflite_micro/src/tflite-xcore-kernels/xcore_*.cc.
+' Style follows what_ai_tools.puml (sw_lovo XMOS blue/green, flat).
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 40
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.5
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 12
+skinparam rectangle {
+  BorderColor #333333
+  RoundCorner 18
+  FontColor #111111
+}
+
+rectangle "<b>xcore-opt</b> (on your PC)\nxformer passes\n<size:11><i>xformer/Transforms/Replace*.cpp, ConvPatterns*.cpp</i></size>" as xf #2B9CFF
+rectangle "<b>xcore kernels</b> (on the device / host interpreter)\nXC_* custom ops in lib_tflite_micro\n<size:11><i>src/tflite-xcore-kernels/xcore_*.cc</i></size>" as xk #A8D5FF
+
+rectangle "<b>lib_nn</b>   <size:11><i>lib_nn/api · lib_nn/src</i></size>" as nn #EEEEEE {
+  rectangle prep #00C850 [
+<b>Parameter preparation</b>
+<i>Turns scales, biases and weights into kernel-ready data.</i>
+----
+<b>weight reordering</b>  MatMulInt8::reorder_kernel_weights()
+<b>output params</b>  OutputTransformFnInt8*::Quantizer
+<b>blobs</b>  add_int16_tensor_blob(), quantize_int16_tensor_blob() ...
+]
+  rectangle geom #00C850 [
+<b>Geometry</b>
+<i>Shapes and windows, separate from the arithmetic.</i>
+----
+<b>ImageGeometry</b>  rows, cols, channels
+<b>WindowGeometry</b>  window, stride, dilation
+<b>ImageRegion</b>  the part one thread computes
+]
+  rectangle comp #00C850 [
+<b>Kernel composition</b>
+<i>Filter ops (conv, depthwise, maxpool) built from 3 stages.</i>
+----
+<b>nn::execute()</b>  loop over output pixels and channel groups
+<b>MemCpyFn</b>  get the input window
+<b>AggregateFn</b>  sum of products / max
+<b>OutputTransformFn</b>  scale, bias, round, clip
+]
+  rectangle layers #00C850 [
+<b>Layers</b>
+<i>Whole tensor ops, one call each.</i>
+----
+<b>elementwise</b>  add, mul, int16 add/mul
+<b>activations</b>  lookup8, softmax, quadratic interp.
+<b>reductions</b>  mean, argmax
+<b>quantisation</b>  quantize / requantize / dequantize int16
+<b>layout</b>  expand_8_to_16, pad_3_to_4, bsign
+]
+  rectangle vpu #00C850 [
+<b>VPU support</b>
+<i>Helpers every kernel can use.</i>
+----
+<b>vpu_mem</b>  vpu_memcpy_ext, memmove, memset_256
+<b>vpu_sim</b>  C model of the VPU instructions
+]
+  rectangle "<b>Two builds of every kernel</b>  <size:11><i>picked at build time by NN_USE_REF</i></size>" as impl #FFFFFF {
+    rectangle "<b>VPU assembly</b>  src/asm/*.S\nxs3a and vx4, used on the device" as asm #FFFFFF
+    rectangle "<b>Reference C</b>  src/c, src/cpp + vpu_sim\nused on the host, models the VPU" as ref #FFFFFF
+  }
+}
+
+xf -down-> nn : compile time:\nprepare params,\ngeometry
+xk -down-> nn : run time:\ncall layers,\nnn::execute()
+layers -[hidden]down- impl
+vpu -[hidden]down- impl
+
+xf -[hidden]right- xk
+prep -[hidden]right- geom
+geom -[hidden]right- comp
+prep -[hidden]down- layers
+comp -[hidden]down- vpu
+layers -[hidden]right- vpu
+asm -[hidden]right- ref
+@enduml

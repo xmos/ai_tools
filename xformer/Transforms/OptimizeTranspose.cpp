@@ -182,6 +182,71 @@ struct FoldDoubleTransposePattern : public OpRewritePattern<TFL::TransposeOp> {
   }
 };
 
+// Erase Transpose and Inverse Transpose pair that the input dimension and output dimension are the same
+struct EraseDoubleTransposePattern : public OpRewritePattern<TFL::TransposeOp> {
+  using OpRewritePattern::OpRewritePattern;
+  LogicalResult matchAndRewrite(TFL::TransposeOp transposeOp,
+                                PatternRewriter &rewriter) const override {
+    bool IRModified = false;
+    // Get the permutation used in the transposes
+    DenseIntElementsAttr perm0;
+    if (!matchPattern(transposeOp.getPerm(), m_Constant(&perm0))) {
+      return failure();
+    }
+
+    SmallVector<Operation *> users(transposeOp->user_begin(), transposeOp->user_end());
+    bool allUserErased = true;
+    for (Operation *userOp : users) {
+      // Check if the user operation is a transpose op
+      auto userTransposeOp = dyn_cast<TFL::TransposeOp>(userOp);
+      if (!userTransposeOp) {
+        allUserErased = false;
+        continue;
+      }
+
+      // Get the permutation used in the user transposes
+      DenseIntElementsAttr perm1;
+      if (!matchPattern(userTransposeOp.getPerm(), m_Constant(&perm1))) {
+        allUserErased = false;
+        continue;
+      }
+
+      // Check if this is the inverse of parent transpose
+      int32_t correspondingDim = 0;
+      bool userIsInverseTranspose = true;
+      for (auto val : perm1.getValues<int32_t>()) {
+        if (correspondingDim != perm0.getValues<int32_t>()[val]) {
+          userIsInverseTranspose = false;
+          break;
+        }
+        correspondingDim += 1;
+      }
+
+      if (userIsInverseTranspose &&
+          userTransposeOp.getResult().getType() == transposeOp.getInput().getType()) {
+        // Can bypass this transpose -> inverse transpose pair
+        rewriter.replaceAllUsesWith(userTransposeOp.getResult(), transposeOp.getInput());
+        // And erase the inverse transpose ops
+        rewriter.eraseOp(userTransposeOp);
+        IRModified = true;
+      } else {
+        allUserErased = false;
+      }
+    }
+
+    if (allUserErased) {
+      // All user ops are the equivant inverse transpose ops
+      // Remove the transpose ops
+      rewriter.eraseOp(transposeOp);
+      IRModified = true;
+    }
+    if (IRModified) {
+      return success();
+    }
+    return failure();    
+  }
+};
+
 // Replace TransposeOp with ReshapeOp if equivalent
 // Transpose is equivalent to reshape if we only permute consecutive dimensions
 // and only one of those permuted dimensions isn't of size 1
@@ -575,6 +640,106 @@ struct MoveTransposeForwardOverConcatOpPattern
   }
 };
 
+struct MoveTransposeForwardOverSliceOpPattern
+    : public OpRewritePattern<TFL::SliceOp> {
+  using OpRewritePattern::OpRewritePattern;
+
+  LogicalResult matchAndRewrite(TFL::SliceOp sliceOp,
+                                PatternRewriter &rewriter) const override {
+    // Get input operands
+    auto input = sliceOp.getInput();
+
+    // Check if input is TransposeOps
+    auto transposeOp = input.getDefiningOp<TFL::TransposeOp>();
+    if (!transposeOp)
+      return failure();
+
+    // Ensure that the TransposeOps has a single use
+    if (!transposeOp->hasOneUse())
+      return failure();
+
+    // Get transpose permutation attribute
+    DenseIntElementsAttr permAttr;
+    if (!matchPattern(transposeOp.getPerm(), m_Constant(&permAttr)))
+      return failure();
+
+    // Get slice begin attribute
+    DenseIntElementsAttr beginAttr;
+    if (!matchPattern(sliceOp.getBegin(), m_Constant(&beginAttr)))
+      return failure();
+
+    // Get slice size attribute
+    DenseIntElementsAttr sizeAttr;
+    if (!matchPattern(sliceOp.getSize(), m_Constant(&sizeAttr)))
+      return failure();
+
+    // Get slice output shape
+    auto sliceOutputShape =
+        sliceOp.getResult().getType().dyn_cast<RankedTensorType>();
+    if (!sliceOutputShape ||
+        !transposeOp.getInput().getType().isa<RankedTensorType>())
+      return failure();
+
+    if (!permAttr.getType().getElementType().isInteger(32) ||
+        !beginAttr.getType().getElementType().isInteger(32) ||
+        !sizeAttr.getType().getElementType().isInteger(32))
+      return failure();
+
+    SmallVector<int32_t, 4> newBeginVec(beginAttr.size());
+    SmallVector<int32_t, 4> newSizeVec(sizeAttr.size());
+    SmallVector<int64_t, 4> newSliceShapeVec(sliceOutputShape.getRank());
+    int64_t index = 0;
+    for (auto dim: permAttr.getValues<int32_t>()) {
+      newBeginVec[dim] = beginAttr.getValues<int32_t>()[index];
+      newSizeVec[dim] = sizeAttr.getValues<int32_t>()[index];
+      newSliceShapeVec[dim] = sliceOutputShape.getShape()[index];
+      index += 1;
+    }
+
+    // Create new begin constant op
+    auto beginType = RankedTensorType::get(
+        {static_cast<int64_t>(newBeginVec.size())}, rewriter.getIntegerType(32));
+    auto newBeginAttr = DenseIntElementsAttr::get(beginType, newBeginVec);
+    auto newBeginConstOp =
+        rewriter.create<TFL::ConstOp>(sliceOp.getLoc(), beginType, newBeginAttr);
+
+    // Create new size constant op
+    auto sizeType = RankedTensorType::get(
+        {static_cast<int64_t>(newSizeVec.size())}, rewriter.getIntegerType(32));
+    auto newSizeAttr = DenseIntElementsAttr::get(sizeType, newSizeVec);
+    auto newSizeConstOp =
+        rewriter.create<TFL::ConstOp>(sliceOp.getLoc(), sizeType, newSizeAttr);
+
+    // Create the permutation constant with correct data types
+    auto permType = RankedTensorType::get(
+        {static_cast<int64_t>(permAttr.size())}, rewriter.getIntegerType(32));
+    auto permConstOp =
+        rewriter.create<TFL::ConstOp>(sliceOp.getLoc(), permType, permAttr);
+
+    // Create new sliceOp with the correct result type and axis
+    auto inputType = transposeOp.getInput().getType().dyn_cast<RankedTensorType>();
+    if (!inputType) {
+      return failure();
+    }
+    auto elementType = inputType.getElementType();
+    auto newSliceType = RankedTensorType::get(newSliceShapeVec, elementType);
+    auto newSliceOp = rewriter.create<TFL::SliceOp>(
+        sliceOp.getLoc(), newSliceType, transposeOp.getInput(), 
+        newBeginConstOp.getResult(), newSizeConstOp.getResult());
+
+    // Create new transposeOp
+    auto newTransposeOp = rewriter.create<TFL::TransposeOp>(
+        sliceOp.getLoc(), sliceOp.getType(), newSliceOp.getResult(),
+        permConstOp.getResult());
+
+    rewriter.replaceAllUsesWith(sliceOp.getResult(), newTransposeOp.getResult());
+    rewriter.eraseOp(sliceOp);
+    rewriter.eraseOp(transposeOp);
+
+    return success();
+  }
+};
+
 struct HoistTransposeWCHAbovePadPattern
     : public OpRewritePattern<TFL::TransposeOp> {
   using OpRewritePattern<TFL::TransposeOp>::OpRewritePattern;
@@ -700,6 +865,7 @@ void OptimizeTranspose::runOnOperation() {
   mergePatterns
       .insert<MoveTransposeForwardOverUnaryOpPattern,
               MoveTransposeForwardOverConcatOpPattern,
+              MoveTransposeForwardOverSliceOpPattern,
               FoldDoubleTransposePattern, FoldTransposeToReshapePattern>(ctx);
   if (mergeTransposeOption) {
     (void)applyPatternsAndFoldGreedily(func, std::move(mergePatterns));
@@ -719,6 +885,14 @@ void OptimizeTranspose::runOnOperation() {
   }
 
   (void)applyPatternsAndFoldGreedily(func, std::move(patterns));
+
+  // Erase double transpose optimizations and merge if there is leftover
+  RewritePatternSet erasePatterns(ctx);
+  erasePatterns.insert<EraseDoubleTransposePattern>(ctx);
+  erasePatterns.insert<FoldDoubleTransposePattern>(ctx);
+  erasePatterns.insert<FoldTransposeToReshapePattern>(ctx);
+
+  (void)applyPatternsAndFoldGreedily(func, std::move(erasePatterns));
 }
 } // namespace
 

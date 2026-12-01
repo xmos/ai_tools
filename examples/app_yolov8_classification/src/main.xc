@@ -27,7 +27,7 @@ int main(void) {
   par {
     on tile[0] : {
       flash_t headers[NUMBER_OF_MODELS];
-      flash_server(c_flash, headers, NUMBER_OF_MODELS, qspi, flash_spec, 1);
+      flash_server(c_flash, headers, NUMBER_OF_MODELS, &qspi, flash_spec, 1);
     }
 
     on tile[1] : {

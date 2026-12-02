@@ -6,12 +6,12 @@
 #include "flash_server.h"
 #include "stdio.h"
 #include <platform.h>
-#include <quadflash.h>
 #include <stdint.h>
+#include <xcore/port.h>
 
 
 DECLARE_JOB(f_server, (chanend_t*, flash_t*, int,
-                       fl_QSPIPorts *, fl_QuadDeviceSpec*,
+                       fast_flash_ports_t *, fast_flash_spec_t*,
                        int) );
 
 DECLARE_JOB(f_client, (chanend_t));
@@ -21,16 +21,20 @@ flash_t headers[2];
 
 #define NFLASH_SPECS 1
 
-// #define FL_QUADDEVICE_DEFAULT {0,0}
-// #define PORT_SQI_CS XS1_PORT_1B
-// #define PORT_SQI_SCLK XS1_PORT_1C
-// #define PORT_SQI_SIO XS1_PORT_4B
+// VX4 platform.h is empty: flash ports as in XK-EVK-XU416.xn
+#if defined(__VX4B__)
+#include <vx_ports.h>
+#define PORT_SQI_CS   VX_PORT_1B
+#define PORT_SQI_SCLK VX_PORT_1C
+#define PORT_SQI_SIO  VX_PORT_4B
+#endif
 
-fl_QuadDeviceSpec flash_spec[NFLASH_SPECS] = {
-    FL_QUADDEVICE_DEFAULT //FL_QUADDEVICE_MACRONIX_MX25R6435FM2IH0
+// fast_flash_* map to the XS3 (libquadflash) or VX4 (libflash) types
+fast_flash_spec_t flash_spec[NFLASH_SPECS] = {
+    FAST_FLASH_SPEC_DEFAULT
 };
 
-fl_QSPIPorts qspi = {
+fast_flash_ports_t qspi = {
     PORT_SQI_CS,
     PORT_SQI_SCLK,
     PORT_SQI_SIO,
@@ -42,7 +46,7 @@ extern void init(void * c_flash);
 extern void inference();
 
 void f_server(chanend_t c_flash[], flash_t headers[], int n_flash,
-              fl_QSPIPorts *qspi, fl_QuadDeviceSpec flash_spec[],
+              fast_flash_ports_t *qspi, fast_flash_spec_t flash_spec[],
               int n_flash_spec) {
     flash_server(c_flash, headers, n_flash, qspi, flash_spec, n_flash_spec);
 }

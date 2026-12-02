@@ -1,6 +1,12 @@
 xmos ai_tools change log
 ========================
 
+UNRELEASED
+----------
+
+* ADDED: VX4 (XK-EVK-XU416) flash support; flash examples build and run on XS3 and VX4.
+* CHANGED: Unified flash API (``fast_flash_*``) across XS3 and VX4; XC callers pass ``&qspi`` to ``flash_server()``.
+
 1.4.5
 -----
 

@@ -13,11 +13,21 @@
 #include "image2.h"
 
 #define NFLASH_SPECS 1
-fl_QuadDeviceSpec flash_spec[NFLASH_SPECS] = {
-    FL_QUADDEVICE_DEFAULT //FL_QUADDEVICE_MACRONIX_MX25R6435FM2IH0
+
+// VX4 platform.h is empty: flash ports as in XK-EVK-XU416.xn
+#if defined(__VX4B__)
+#include <vx_ports.h>
+#define PORT_SQI_CS   VX_PORT_1B
+#define PORT_SQI_SCLK VX_PORT_1C
+#define PORT_SQI_SIO  VX_PORT_4B
+#endif
+
+// fast_flash_* map to the XS3 (libquadflash) or VX4 (libflash) types
+fast_flash_spec_t flash_spec[NFLASH_SPECS] = {
+    FAST_FLASH_SPEC_DEFAULT
 };
 
-fl_QSPIPorts qspi = {
+fast_flash_ports_t qspi = {
     PORT_SQI_CS,
     PORT_SQI_SCLK,
     PORT_SQI_SIO,
@@ -25,7 +35,7 @@ fl_QSPIPorts qspi = {
 };
 
 DECLARE_JOB(flash_server, (chanend_t *, flash_t*, int,
-                           fl_QSPIPorts*, fl_QuadDeviceSpec*, int));
+                           fast_flash_ports_t*, fast_flash_spec_t*, int));
 DECLARE_JOB(nn_thread,  (chanend_t, chanend_t));
 
 void nn_thread(chanend_t flash1, chanend_t flash2) {

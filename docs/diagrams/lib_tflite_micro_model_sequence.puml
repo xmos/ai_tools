@@ -1,0 +1,77 @@
+@startuml lib_tflite_micro_model_sequence
+' From an optimised .tflite to model_invoke(): what lib_tflite_micro does
+' at compile time, at boot and at inference. Traced in:
+'   lib_tflite_micro/tflite_micro_compiler/src/Compiler.cc (init, writeSource)
+'   ai_tools/xformer/XCoreOptMain.cpp (TFLMC_Compiler)
+'   generated model.tflite.cpp (model_init_with_paging, model_invoke)
+'   lib_tflite_micro/src/par_invoke_funcs.c, api/thread_call.h
+'   lib_tflite_micro/src/tflite-xcore-kernels/xcore_*.cc (Init / Prepare / Eval)
+' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, lib_nn #00C850,
+' third party / generated #CCCCCC.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.2
+skinparam SequenceLifeLineBorderColor #999999
+skinparam SequenceGroupBorderColor #999999
+skinparam SequenceGroupHeaderFontStyle bold
+skinparam SequenceDividerBackgroundColor #EEEEEE
+skinparam SequenceDividerBorderColor #999999
+skinparam SequenceDividerFontStyle bold
+skinparam ParticipantBorderColor #333333
+skinparam ParticipantFontColor #111111
+skinparam ParticipantPadding 12
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+skinparam BoxPadding 8
+
+participant "<b>xcore-opt</b>\nai_tools" as xf #2B9CFF
+participant "<b>tflmc</b>\nlib_tflite_micro" as tc #A8D5FF
+participant "<b>MicroInterpreter</b>\ntflite-micro" as mi #CCCCCC
+participant "<b>model.tflite.cpp</b>\ngenerated" as gen #CCCCCC
+participant "<b>XC_* kernel</b>\nlib_tflite_micro" as k #A8D5FF
+participant "<b>threads</b>\npar_invoke / thread_call" as th #A8D5FF
+participant "<b>lib_nn</b>" as nn #00C850
+
+== 1 · Compile: xcore-opt on your PC ==
+xf -> tc : optimised flatbuffer\n+ xcoreSharedConfig (arch, versions, threads)
+tc -> mi : new MicroInterpreter(model,\nRegisterXCOps resolver, 128 MB arena)
+tc -> mi : AllocateTensors()
+mi -> k : Init() + Prepare() of every node\n(host build, NN_USE_REF)
+k --> mi : op data, scratch + persistent sizes
+mi --> tc : tensor offsets in the arena\n(xformer's offline memory plan)
+tc -> gen : write C++
+note over gen
+  <b>const tensor data</b>  weights, biases
+  <b>tensor table</b>  shape, quant, arena offset
+  <b>node list</b>  op, inputs, outputs, custom options
+  <b>kTensorArenaSize</b>, Register_XC_*() calls,
+  version + target arch static_asserts
+end note
+
+== 2 · Boot: model_init(weights_ptr) on the device ==
+gen -> gen : fill xc_config: thread count,\nweights ptr (DDR address or chanend)
+gen -> gen : build TfLiteContext by hand\n(arena, scratch, persistent buffers)
+gen -> k : registrations[] = Register_XC_*()
+gen -> k : init() of every node: parse custom options
+gen -> k : prepare() of every node
+
+== 3 · Inference: model_invoke() on the device ==
+gen -> th : par_invoke_N(): start N-1 helper threads,\nthey wait in thread_client()
+loop each node, in order
+  gen -> k : invoke(ctx, node)
+  k -> th : thread_call(worker, start / end per thread)
+  th -> nn : each thread runs its slice
+  nn --> k : output tensor written
+end
+
+note over mi, gen
+  <b>Host:</b> TFLMHostInterpreter has no generated C++:
+  inference_engine_load_model() runs the MicroInterpreter at run time
+  (AllocateTensors, then Invoke) with the same XC_* kernels.
+  <b>Device:</b> no MicroInterpreter, no flatbuffer parsing, no op lookup.
+end note
+@enduml

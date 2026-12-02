@@ -78,6 +78,7 @@ def runTestsDevice(Map options) {
 
 def runTestsDeviceXsim(Map options) {
   def test_path = 'integration_tests/device_test_sim/test_device_sim.py'
+  def flash_test_path = 'integration_tests/device_test_flash'
   def junit_options = '-o junit_logging=all -o junit_log_passing_tests=true'
   setupRepo()
   createVenv(reqFile: 'integration_tests/requirements.txt')
@@ -91,6 +92,9 @@ def runTestsDeviceXsim(Map options) {
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
           runPytest("${test_path} --hw-target XK-EVK-XU316 --junit-prefix=xsim_xs3a ${junit_options}")
         }
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+          runPytest("${flash_test_path} --hw-target XK-EVK-XU316 --junit-prefix=flash_xs3a ${junit_options}")
+        }
       }
       withTools(params.TOOLS_VERSION_VX_XCC) {
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
@@ -98,6 +102,9 @@ def runTestsDeviceXsim(Map options) {
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
           runPytest("${test_path} --hw-target XK-EVK-XU416 --junit-prefix=xsim_vx4 ${junit_options}")
+        }
+        catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+          runPytest("${flash_test_path} --hw-target XK-EVK-XU416 --junit-prefix=flash_vx4 ${junit_options}")
         }
       }
     } 

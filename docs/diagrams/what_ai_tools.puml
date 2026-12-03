@@ -1,0 +1,87 @@
+@startuml what_ai_tools
+' What ai_tools is: what ships in the xmos-ai-tools wheel, what it produces,
+' and which repos it is built from.
+' Style follows why_ai_tools.puml (sw_lovo XMOS blue/green, flat).
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 30
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.5
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 12
+skinparam rectangle {
+  BorderColor #333333
+  RoundCorner 18
+  FontColor #111111
+}
+
+rectangle "<b>Your model</b>\nint8 quantised\n.tflite" as in #CCCCCC
+
+rectangle "<b>xmos-ai-tools</b>\npip install xmos-ai-tools\n<size:11><i>paths: ai_tools repo · lib_tflite_micro/ = third_party/lib_tflite_micro/lib_tflite_micro/</i></size>" as wheel #EEEEEE {
+  rectangle opt #2B9CFF [
+<b>xcore-opt</b>
+<i>Compiles your .tflite into xcore-optimised C++.</i>
+----
+<b>xformer</b>: MLIR passes, rewrites ops into xcore ops,
+   plans the tensor arena offline
+   <size:11><color:#1A1A1A><i>xformer/</i></color></size>
+<b>lib_nn</b> (build time): lays out weights for the VPU
+   <size:11><color:#1A1A1A><i>third_party/lib_nn/</i></color></size>
+<b>TFLMC</b>: runs TFLM once on the host,
+   writes the result as model.tflite.cpp / .h
+   <size:11><color:#1A1A1A><i>third_party/lib_tflite_micro/tflite_micro_compiler/</i></color></size>
+<b>Python</b>: xf.convert(), xf.tensor_arena_size()
+   <size:11><color:#1A1A1A><i>python/xmos_ai_tools/xformer/</i></color></size>
+]
+  rectangle host #2B9CFF [
+<b>host interpreter</b>
+<i>Runs the optimised model on your PC to check results.</i>
+----
+<b>TFLM</b>: interpreter + reference kernels (XMOS fork)
+   <size:11><color:#1A1A1A><i>lib_tflite_micro/submodules/tflite-micro/</i></color></size>
+<b>xcore kernels</b>: the same kernels as on the device,
+   built for the host
+   <size:11><color:#1A1A1A><i>lib_tflite_micro/src/tflite-xcore-kernels/</i></color></size>
+<b>Python</b>: TFLMHostInterpreter
+   set_tensor / invoke / get_tensor
+   <size:11><color:#1A1A1A><i>python/xmos_ai_tools/xinterpreters/</i></color></size>
+]
+  rectangle rt #2B9CFF [
+<b>device runtime</b>
+<i>Runs the model on xcore inside your app.</i>
+----
+<b>TFLM</b>: static memory, no interpreter
+   <size:11><color:#1A1A1A><i>lib_tflite_micro/submodules/tflite-micro/</i></color></size>
+<b>xcore kernels</b>: xcore custom ops, call lib_nn
+   <size:11><color:#1A1A1A><i>lib_tflite_micro/src/tflite-xcore-kernels/</i></color></size>
+<b>lib_nn</b>: VPU assembly kernels
+   <size:11><color:#1A1A1A><i>third_party/lib_nn/lib_nn/</i></color></size>
+<b>prebuilt libs</b>: xs3a / vx4b + headers
+   <size:11><color:#1A1A1A><i>python/xmos_ai_tools/runtime/</i></color></size>
+<b>xcommon-cmake module</b> ai_tools
+   <size:11><color:#1A1A1A><i>ai_tools/lib_build_info.cmake</i></color></size>
+]
+}
+
+rectangle "<b>Generated files</b>\n\n<b>model.tflite</b> · optimised graph, xcore ops\n<b>model.tflite.cpp / .h</b> · C++ model + API\n<b>model.params</b> · weights for flash (optional)\n<b>tensor arena size</b> · known at build time" as outs #00C850
+
+rectangle "<b>Built from</b>" as repos #EEEEEE {
+  rectangle "<b>ai_tools</b>\nxformer · python package\nexamples · tests" as rait #FFFFFF
+  rectangle "<b>lib_tflite_micro</b>\nTFLM fork · xcore kernels\nTFLMC · host interpreter" as rtflm #FFFFFF
+  rectangle "<b>lib_nn</b>\nVPU kernels (asm + C)\nweight layout" as rnn #FFFFFF
+}
+
+in -right-> wheel
+wheel -right-> outs
+wheel -[#333333,dashed]down-> repos : built from
+
+opt -[hidden]right- host
+host -[hidden]right- rt
+host -[hidden]down- rtflm
+rait -[hidden]right- rtflm
+rtflm -[hidden]right- rnn
+@enduml

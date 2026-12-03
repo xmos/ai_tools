@@ -1,0 +1,73 @@
+@startuml lib_tflite_micro_flash_sequence
+' Weights in QSPI flash: how XC_ld_weights gets them into the tensor arena.
+' Traced in (lib_tflite_micro PR #225, feature/lib_flash_support):
+'   ai_tools/xformer/Transforms/WriteWeights.cpp (XC_ld_weights, Sync/Async/DDR)
+'   ai_tools/python/xmos_ai_tools/xformer/flash.py (generate_flash)
+'   ai_tools/examples/app_flash_single_model/src/main.cpp
+'   lib_tflite_micro/src/flash/flash_server.c, fast_flash_{xs3,vx4}.c, flash_image.h
+'   lib_tflite_micro/src/load_weights.c
+'   lib_tflite_micro/src/tflite-xcore-kernels/xcore_load_weights_wait.cc
+' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, app / hardware #CCCCCC.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.2
+skinparam SequenceLifeLineBorderColor #999999
+skinparam SequenceGroupBorderColor #999999
+skinparam SequenceGroupHeaderFontStyle bold
+skinparam SequenceDividerBackgroundColor #EEEEEE
+skinparam SequenceDividerBorderColor #999999
+skinparam SequenceDividerFontStyle bold
+skinparam ParticipantBorderColor #333333
+skinparam ParticipantFontColor #111111
+skinparam ParticipantPadding 12
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+skinparam BoxPadding 8
+
+participant "<b>xcore-opt</b>\n+ generate_flash()" as xf #2B9CFF
+participant "<b>QSPI flash</b>" as fl #CCCCCC
+participant "<b>main()</b>\nyour app" as app #CCCCCC
+participant "<b>flash_server</b>\nthread" as fs #A8D5FF
+participant "<b>XC_ld_weights</b>\nkernel" as k #A8D5FF
+participant "<b>next XC_* op</b>" as op #A8D5FF
+
+== 1 · Compile: on your PC ==
+xf -> xf : big constant tensors leave the model;\nXC_ld_weights inserted before their first user\n(custom options: <b>a</b> address, <b>s</b> sizes, <b>t</b> Sync / Async / DDR)
+xf -> fl : model.params → xcore_flash_binary.out → <b>xflash --data</b>
+note over fl
+  <b>offset 0</b>  32-byte training pattern
+  <b>offset 32</b>  version word (WEIGHTS_IMAGE_VERSION)
+  <b>offset 36</b>  one header per model, then the params
+  all nibble-swapped
+end note
+
+== 2 · Boot ==
+app -> fs : PAR_JOBS(flash_server, nn_thread)\nlinked by one channel per model
+fs -> fl : fast_flash_connect() + fast_flash_init()\nread the training pattern, tune read timing
+fs -> fl : check version word, read the headers
+app -> k : model_init((void *)chanend)\nweights ptr = the channel end
+
+== 3 · Inference: one Sync load ==
+k -> fs : WEIGHTS_READ_PARAMETERS
+fs --> k : 0 (not parallel mode)
+k -> fs : address, total bytes
+fs -> fl : fast_flash_read(parameters_start + address)
+fs --> k : words streamed straight into the\noutput tensors in the arena (no handshake)
+k -> op : tensor ready
+op -> op : uses the weights like any\nconstant tensor
+
+== End ==
+app -> fs : FLASH_SERVER_QUIT
+
+note over fs, op
+  <b>Async</b>: XC_ld_weights sends the target pointers, the server writes
+  them itself (same tile only) and <b>XC_ld_weights_wait</b> waits for it.
+  <b>DDR</b>: no server, vpu_memcpy_ext() from the weights pointer.
+  <b>Tile RAM</b>: tile_ram_server speaks the same protocol (weights_server.h).
+  Backends: XS3 libquadflash + asm read loop, VX4 libflash.
+end note
+@enduml

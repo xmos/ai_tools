@@ -134,10 +134,10 @@ def run_model_host(model_path, work_dir, input_mode="random"):
 
 def run_model_reference(model, work_dir, host_id, host_od):
     import tensorflow as tf
-    # Use TFLite's builtin kernels: the default XNNPACK delegate gives different int8 results.
+    # Use TFLite's builtin kernels
     interp = tf.lite.Interpreter(
         model_path=str(model),
-        experimental_op_resolver_type=tf.lite.experimental.OpResolverType.BUILTIN_WITHOUT_DEFAULT_DELEGATES,
+        experimental_op_resolver_type=tf.lite.experimental.OpResolverType.BUILTIN_REF,
     )
     interp.allocate_tensors()
     id = interp.get_input_details()[0]

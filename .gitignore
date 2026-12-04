@@ -93,6 +93,8 @@ examples/app_yolov8_classification/src/model_flash.params
 # YOLOv8 artifacts
 examples/app_yolov8_classification/yolov8n-cls*
 examples/app_yolov8_classification/calibration*.npy
+# Ultralytics int8 calibration dataset (downloaded to <repo root>/datasets)
+/datasets/
 
 # Audio model artifacts
 examples/app_audio_network/model_audioi16.tflite*

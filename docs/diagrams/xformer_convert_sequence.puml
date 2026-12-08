@@ -1,0 +1,68 @@
+@startuml xformer_convert_sequence
+' From xf.convert() to model.tflite.cpp: what xcore-opt does with one model.
+' Traced in:
+'   ai_tools/python/xmos_ai_tools/xformer/__init__.py (convert, tensor_arena_size)
+'   ai_tools/xformer/XCoreOptMain.cpp (main, runPassPipeline, metadata, tflmc)
+'   ai_tools/xformer/Transforms/Passes.cpp (pass order)
+'   ai_tools/xformer/Utils/FileIO.cpp (flatbuffer <-> MLIR via TensorFlow)
+' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, third party #CCCCCC.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.2
+skinparam SequenceLifeLineBorderColor #999999
+skinparam SequenceGroupBorderColor #999999
+skinparam SequenceGroupHeaderFontStyle bold
+skinparam SequenceDividerBackgroundColor #EEEEEE
+skinparam SequenceDividerBorderColor #999999
+skinparam SequenceDividerFontStyle bold
+skinparam ParticipantBorderColor #333333
+skinparam ParticipantFontColor #111111
+skinparam ParticipantPadding 12
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+skinparam BoxPadding 8
+
+participant "<b>xf.convert()</b>\nPython" as py #2B9CFF
+participant "<b>xcore-opt</b>\nXCoreOptMain.cpp" as opt #2B9CFF
+participant "<b>TensorFlow</b>\nflatbuffer import / export" as tf #CCCCCC
+participant "<b>xformer passes</b>\nPasses.cpp" as ps #2B9CFF
+participant "<b>tflmc</b>\nlib_tflite_micro" as tc #A8D5FF
+participant "<b>files</b>" as files #CCCCCC
+
+py -> opt : run xcore-opt -o model.tflite --xcore-* in.tflite\n(subprocess)
+opt -> opt : check lib_nn / lib_tflite_micro versions
+opt -> tf : FlatBufferToMlir(in.tflite)
+tf --> opt : MLIR module of tfl.* ops
+
+== 1 · Prepare ==
+opt -> ps : LCE ops, check inputs / outputs,\nfix dynamic batch size
+opt --xcore-run-memory-analysis
+  opt --> py : print suggested --xcore-op-split-* flags and stop
+end
+
+== 2 · Clean up at TFL level ==
+opt -> ps : transposes, AvgPool / FC into Conv2D,\n[OpSplit], [Paging], TFL patterns
+
+== 3 · Replace with xcore ops ==
+opt -> ps : Replace* passes: tfl.conv_2d, tfl.add, tfl.pad, ...\nbecome xc.conv2d_v2, xc.add, xc.pad, ...
+ps -> ps : ask lib_nn for kernel parameters\n(weight layout, output transform)
+
+== 4 · Finish ==
+opt -> ps : [weights file] WriteWeights
+ps -> files : model.params (weights for flash)
+opt -> ps : PlanMemory: tensor arena offsets
+opt -> ps : TranslateToCustomOp: xc.* become\ntfl.custom "XC_*" + flexbuffer options
+
+== 5 · Write ==
+opt -> opt : metadata: xcoreSharedConfig (arch, versions,\nthreads) + arena offsets
+opt -> tf : MlirToFlatBuffer
+tf -> files : model.tflite
+opt -> tc : TFLMC_Compiler(flatbuffer)
+tc -> files : model.tflite.cpp / .h
+opt --> py : stdout "Tensor arena size : N"
+py -> py : regex on stdout,\nkept for xf.tensor_arena_size()
+@enduml

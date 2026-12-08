@@ -23,10 +23,11 @@ def doVersionCheck() {
 def buildDeviceRuntime() {
   // build device runtime (vx4, xs3) and install libs + headers into python/xmos_ai_tools/runtime
   // Native build is a host-side compile check, not part of the device runtime.
+  def INSTALL_DIR = '../../python/xmos_ai_tools/runtime'
   dir('third_party/lib_tflite_micro') {
     withTools(params.TOOLS_VX4_VERSION) {sh 'make build_vx4'}
     withTools(params.TOOLS_VERSION)     {sh 'make build_xs3'}
-    sh 'make build_install INSTALL_DIR=../../python/xmos_ai_tools/runtime'
+    sh "make build_install INSTALL_DIR=${INSTALL_DIR}"
     sh 'make build'
   }
   stash name: 'device_runtime', includes: 'python/xmos_ai_tools/runtime/include/**, python/xmos_ai_tools/runtime/lib/**'

@@ -20,16 +20,16 @@ def doVersionCheck() {
   }
 }
 
-def createDeviceZip() {
-  // build device runtime (vx4), (xs3), and install lib (xs3 is used)
-  // Native build is a host-side compile check, not part of the device archive.
-  dir('third_party/lib_tflite_micro') {  
+def buildDeviceRuntime() {
+  // build device runtime (vx4, xs3) and install libs + headers into python/xmos_ai_tools/runtime
+  // Native build is a host-side compile check, not part of the device runtime.
+  dir('third_party/lib_tflite_micro') {
     withTools(params.TOOLS_VX4_VERSION) {sh 'make build_vx4'}
     withTools(params.TOOLS_VERSION)     {sh 'make build_xs3'}
-    withTools(params.TOOLS_VERSION)     {sh 'make build_install'}
+    sh 'make build_install INSTALL_DIR=../../python/xmos_ai_tools/runtime'
     sh 'make build'
-    stash name: 'release_archive', includes: 'build_xs3/release_archive.zip'
   }
+  stash name: 'device_runtime', includes: 'python/xmos_ai_tools/runtime/include/**, python/xmos_ai_tools/runtime/lib/**'
 }
 
 def buildXinterpreterAndHostLib() {
@@ -39,11 +39,8 @@ def buildXinterpreterAndHostLib() {
   }
 }
 
-def extractDeviceZipAndHeaders() {
-  dir('python/xmos_ai_tools/runtime') {
-    unstash 'release_archive'
-    sh 'unzip -o build_xs3/release_archive.zip'
-  }
+def unstashDeviceRuntime() {
+  unstash 'device_runtime'
 }
 
 def installWheel(String wheelStash) {
@@ -191,7 +188,7 @@ pipeline {
             setupRepo()
             doVersionCheck()
             createVenv(reqFile: 'requirements.txt')
-            withVenv { createDeviceZip() }
+            withVenv { buildDeviceRuntime() }
           }
           post {
             unsuccessful { xcoreCleanSandbox() }
@@ -203,7 +200,7 @@ pipeline {
 
             stage('Build linux runtime') {
               steps {
-                extractDeviceZipAndHeaders()
+                unstashDeviceRuntime()
                 buildXinterpreterAndHostLib()
                 createVenv(reqFile: 'python/requirements_build.txt')
                 withVenv {
@@ -230,7 +227,7 @@ pipeline {
               steps {
                 withVS() {
                   setupRepo()
-                  extractDeviceZipAndHeaders()
+                  unstashDeviceRuntime()
                   buildXinterpreterAndHostLib()
                   createVenv(reqFile: 'python/requirements_build.txt')
                   withVenv {
@@ -255,7 +252,7 @@ pipeline {
               agent { label 'sw-uni-mac0'}
               steps {
                 setupRepo()
-                extractDeviceZipAndHeaders()
+                unstashDeviceRuntime()
                 buildXinterpreterAndHostLib()
                 createVenv(reqFile: 'python/requirements_build.txt')
                 withVenv {

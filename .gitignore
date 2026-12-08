@@ -105,3 +105,7 @@ examples/app_mobilenetv2/arena_sizes.csv
 
 # deps
 third_party/lib_xud
+
+# local, untracked
+datasets/
+third_party/lib_unity/

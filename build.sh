@@ -96,7 +96,7 @@ build_xformer() {
     bazel_compile_commands
   fi
   cd xformer
-  bazel_cmd="bazel build --jobs $NUM_PROCS //:xcore-opt"
+  bazel_cmd="bazel build --jobs $NUM_PROCS //:xcore-opt --//:disable_version_check"
   if [ "$MACHINE_ARCH" = "arm" ]; then
     bazel_cmd+=" --cpu=darwin_arm64"
   fi
@@ -118,18 +118,18 @@ unsupported_action() {
 
 create_zip() {
   cd third_party/lib_tflite_micro
-  mkdir -p build
-  cd build
   if [ "$1" = "xcore" ]; then
     if xcc --version | grep -q 'XTC version: 99.99.99'; then
-      cmake .. --toolchain=$(which xcc)/../../build/xcommon_cmake/xcore_xs.cmake
+	    cmake -G "Unix Makefiles" -B build --toolchain=lib_tflite_micro/submodules/xmos_cmake_toolchain/vx4_xcc.cmake
     else
-      cmake .. --toolchain=../lib_tflite_micro/submodules/xmos_cmake_toolchain/xs3a.cmake
+      cmake -G "Unix Makefiles" -B build --toolchain=lib_tflite_micro/submodules/xmos_cmake_toolchain/xs3a.cmake
     fi
   else
     cmake .. -DLIB_NAME=x86tflitemicro
   fi
-  make create_zip "-j$NUM_PROCS"
+  cmake --build build --parallel "$NUM_PROCS"
+	cmake --build build --target project-install --parallel "$NUM_PROCS"
+	cmake --build build --target create_zip --parallel "$NUM_PROCS"
   cd "$SCRIPT_DIR"
   mv third_party/lib_tflite_micro/build/release_archive.zip python/xmos_ai_tools/runtime/release_archive.zip
   cd python/xmos_ai_tools/runtime

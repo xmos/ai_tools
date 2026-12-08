@@ -58,7 +58,7 @@ static int top_class() {
     return max_index;
 }
 
-DECLARE_JOB(flash_server, (chanend_t *, flash_t *, int, fast_flash_ports_t *, fast_flash_spec_t *, int));
+DECLARE_JOB(flash_server, (chanend_t *, weights_header_t *, int, fast_flash_ports_t *, fast_flash_spec_t *, int));
 DECLARE_JOB(nn_thread, (chanend_t));
 
 void nn_thread(chanend_t c_flash) {
@@ -72,7 +72,7 @@ void nn_thread(chanend_t c_flash) {
 }
 
 int main(void) {
-    flash_t headers[NUMBER_OF_MODELS];
+    weights_header_t headers[NUMBER_OF_MODELS];
     chanend_t flash_server_chanends[NUMBER_OF_MODELS];
     channel_t c_flash = chan_alloc();
     flash_server_chanends[0] = c_flash.end_a;

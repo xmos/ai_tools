@@ -10,14 +10,14 @@
 #include <xcore/port.h>
 
 
-DECLARE_JOB(f_server, (chanend_t*, flash_t*, int,
+DECLARE_JOB(f_server, (chanend_t*, weights_header_t*, int,
                        fast_flash_ports_t *, fast_flash_spec_t*,
                        int) );
 
 DECLARE_JOB(f_client, (chanend_t));
 
 
-flash_t headers[2];
+weights_header_t headers[2];
 
 #define NFLASH_SPECS 1
 
@@ -45,7 +45,7 @@ fast_flash_ports_t qspi = {
 extern void init(void * c_flash);
 extern void inference();
 
-void f_server(chanend_t c_flash[], flash_t headers[], int n_flash,
+void f_server(chanend_t c_flash[], weights_header_t headers[], int n_flash,
               fast_flash_ports_t *qspi, fast_flash_spec_t flash_spec[],
               int n_flash_spec) {
     flash_server(c_flash, headers, n_flash, qspi, flash_spec, n_flash_spec);

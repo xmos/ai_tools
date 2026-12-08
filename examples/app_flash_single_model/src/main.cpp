@@ -33,7 +33,7 @@ fast_flash_ports_t qspi = {
     XS1_CLKBLK_2
 };
 
-DECLARE_JOB(flash_server, (chanend_t *, flash_t*, int, fast_flash_ports_t*, fast_flash_spec_t*, int));
+DECLARE_JOB(flash_server, (chanend_t *, weights_header_t*, int, fast_flash_ports_t*, fast_flash_spec_t*, int));
 DECLARE_JOB(nn_thread,  (chanend_t));
 
 void nn_thread(chanend_t x) {
@@ -52,7 +52,7 @@ void nn_thread(chanend_t x) {
 #define NNETWORKS 1
 
 int main(void) {
-    flash_t headers[NNETWORKS];
+    weights_header_t headers[NNETWORKS];
     chanend_t flash_server_chanends[NNETWORKS];
     channel_t c_flash     = chan_alloc();
     flash_server_chanends[0] = c_flash.end_a;

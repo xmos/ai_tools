@@ -1,0 +1,74 @@
+@startuml ai_tools_components
+' ai_tools for dummies: what is in the repo, what Bazel downloads,
+' and what ends up in the xmos-ai-tools wheel.
+' Style follows what_ai_tools.puml (sw_lovo XMOS blue/green, flat).
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 25
+skinparam ranksep 60
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.5
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 12
+skinparam rectangle {
+  BorderColor #333333
+  RoundCorner 18
+  FontColor #111111
+}
+
+!$c_ai  = "#2B9CFF"
+!$c_tlm = "#A8D5FF"
+!$c_nn  = "#00C850"
+!$c_ext = "#CCCCCC"
+!$c_out = "#FFFFFF"
+
+' One box: bold name, what it does, where it lives.
+!function $box($name, $what, $where)
+!return "<b>" + $name + "</b>\n" + $what + "\n<size:11><i>" + $where + "</i></size>"
+!endfunction
+
+title ai_tools for dummies: what you clone, what Bazel downloads, what you install
+
+rectangle "<b>ai_tools repo</b>  (git clone --recursive)" as repo #EEEEEE {
+  rectangle "$box('xformer', 'the compiler source: MLIR passes,\nXC ops, memory planning', 'xformer/')" as xformer $c_ai
+  rectangle "$box('Python package', 'xf.convert(), host interpreter,\nwheel recipe (setup.py)', 'python/')" as pysrc $c_ai
+  rectangle "$box('lib_tflite_micro', 'the runtime: TFLM fork, XC_* kernels,\ntflmc, flash / weights servers', 'third_party/lib_tflite_micro/')" as tlm $c_tlm
+  rectangle "$box('lib_nn', 'VPU kernels (asm) + reference C,\nweight layout (boggling)', 'third_party/lib_nn/')" as nn $c_nn
+  rectangle "$box('Tests', 'end-to-end: compile, run on\nhost / xsim / device, compare', 'integration_tests/')" as tests $c_ai
+  rectangle "$box('Examples', 'xcore apps (xcommon-cmake)\nthat link the runtime', 'examples/')" as ex $c_ai
+  rectangle "$box('CI', 'builds libs + xcore-opt + wheels,\nruns tests, publishes to PyPI', 'Jenkinsfile')" as ci $c_ai
+}
+
+rectangle "<b>Downloaded by Bazel</b>  (not in git)" as ext #EEEEEE {
+  rectangle "$box('TensorFlow 2.15', 'TFL dialect, .tflite import / export', 'bazel-xformer/external/org_tensorflow/')" as tf $c_ext
+  rectangle "$box('LLVM / MLIR', 'pass manager, rewriter, TableGen\n(commit pinned by TensorFlow)', 'bazel-xformer/external/llvm-project/')" as llvm $c_ext
+  rectangle "$box('Larq LCE 0.13', 'binarised (BNN) ops', 'bazel-xformer/external/lce/')" as lce $c_ext
+}
+
+rectangle "<b>xmos-ai-tools wheel</b>  (pip install xmos-ai-tools)" as wheel #EEEEEE {
+  rectangle "$box('xcore-opt', 'the compiler binary:\n.tflite in, model.tflite.cpp / .h out', 'bin/xcore-opt')" as opt $c_out
+  rectangle "$box('xmos_ai_tools.xformer', 'convert(), tensor_arena_size(),\ngenerate_flash()', 'xmos_ai_tools/xformer/')" as pyx $c_out
+  rectangle "$box('xmos_ai_tools.xinterpreters', 'TFLMHostInterpreter: run the\nmodel on your PC', 'xmos_ai_tools/xinterpreters/')" as pyi $c_out
+  rectangle "$box('xmos_ai_tools.runtime', 'device libs (xs3a / vx4b) + headers\n+ cmake for your xcore app', 'xmos_ai_tools/runtime/')" as pyr $c_out
+}
+
+repo -down-> wheel : built by Jenkins (Bazel + CMake + setup.py)
+ext -left-> wheel : compiled into\nxcore-opt
+
+' layout
+xformer -[hidden]right- pysrc
+pysrc -[hidden]right- tlm
+tlm -[hidden]right- nn
+xformer -[hidden]down- tests
+tests -[hidden]right- ex
+ex -[hidden]right- ci
+opt -[hidden]right- pyx
+pyx -[hidden]right- pyi
+pyi -[hidden]right- pyr
+tf -[hidden]down- llvm
+llvm -[hidden]down- lce
+tests -[hidden]down- opt
+@enduml

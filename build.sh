@@ -116,21 +116,27 @@ unsupported_action() {
   exit 1
 }
 
-install_runtime() {
+create_zip() {
   cd third_party/lib_tflite_micro
+  mkdir -p build
+  cd build
   if [ "$1" = "xcore" ]; then
     if xcc --version | grep -q 'XTC version: 99.99.99'; then
-      cmake -B build --toolchain=$(which xcc)/../../build/xcommon_cmake/xcore_xs.cmake
+      cmake .. --toolchain=$(which xcc)/../../build/xcommon_cmake/xcore_xs.cmake
     else
-      cmake -B build --toolchain=lib_tflite_micro/submodules/xmos_cmake_toolchain/xs3a.cmake
+      cmake .. --toolchain=../lib_tflite_micro/submodules/xmos_cmake_toolchain/xs3a.cmake
     fi
   else
-    cmake -B build -DLIB_NAME=x86tflitemicro
+    cmake .. -DLIB_NAME=x86tflitemicro
   fi
-  cmake --build build "-j$NUM_PROCS"
+  make create_zip "-j$NUM_PROCS"
   cd "$SCRIPT_DIR"
-  rm -rf python/xmos_ai_tools/runtime/include
-  cmake --install third_party/lib_tflite_micro/build --prefix python/xmos_ai_tools/runtime
+  mv third_party/lib_tflite_micro/build/release_archive.zip python/xmos_ai_tools/runtime/release_archive.zip
+  cd python/xmos_ai_tools/runtime
+  rm -rf include
+  unzip -o release_archive.zip
+  rm release_archive.zip
+  cd "$SCRIPT_DIR"
 }
 
 build_xinterpreter() {
@@ -171,9 +177,9 @@ xformer)
 xinterpreter)
   case $ACTION in
   --build)
-    # install_runtime "xcore"
+    # create_zip "xcore"
     clean_runtime
-    install_runtime "x86"
+    create_zip "x86"
     build_xinterpreter
     ;;
   --clean)
@@ -206,7 +212,7 @@ all)
   case $ACTION in
   --build)
     build_xformer
-    install_runtime "xcore"
+    create_zip "xcore"
     build_xinterpreter
     ;;
   --clean)

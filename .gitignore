@@ -41,6 +41,7 @@ bazelisk-linux-amd64
 **/.pytest_cache/*
 **/*_junit.xml
 /integration_tests/device_test_sim/model_errors*.csv
+/integration_tests/device_test_flash/flash_timings_*.csv
 
 # macOS cruft
 .DS_Store

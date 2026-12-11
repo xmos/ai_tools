@@ -1,0 +1,11 @@
+# Models for the flash test, as paths from the repository root.
+#   seeds:      random inputs per run (default 8)
+#   xsim_seeds: random inputs in xsim, where heavy models are slow (default: seeds)
+# Export options per target come from a <model>.yaml next to the model, as in device_test_sim.
+- model: examples/app_flash_single_model/vww_quant.tflite
+  xsim_seeds: 2
+- model: integration_tests/models/custom_models/kws_model.tflite
+- model: integration_tests/models/custom_models/vnr_model.tflite
+- model: integration_tests/models/8x8/test_conv2d/test_conv2d_0.tflite
+- model: integration_tests/models/8x8/test_fully_connected/test_fully_connected_0.tflite
+- model: integration_tests/models/8x8/test_depthwise_conv2d/test_depthwise_conv2d_0.tflite

@@ -25,16 +25,19 @@ or installed a different ``onnx2tf`` version, rerun
 Build and run
 -------------
 
-Generate the model sources, configure the xcommon-cmake build, build the
-application, flash the model data, and run the application::
+Configuring the build runs ``export.py``, which generates the model sources and
+the flash image (with ``--vx4`` when ``APP_HW_TARGET=XK-EVK-XU416``). Then build
+the application, flash the model data, and run it::
 
-  python export.py
   # For XS3 (XCORE.AI)
-  cmake -G "Unix Makefiles" -B build
-  # For VX4 (XCORE-400), use this configure command instead
-  cmake -G "Unix Makefiles" -B build -DAPP_HW_TARGET=XK-EVK-XU416
-  xmake -C build
+  cmake -G "Unix Makefiles" -B build_xs3
+  xmake -C build_xs3
   xflash --target XK-EVK-XU316 --data xcore_flash_binary.out
+  # For VX4 (XCORE-400)
+  cmake -G "Unix Makefiles" -B build_vx4 -DAPP_HW_TARGET=XK-EVK-XU416
+  xmake -C build_vx4
+  xflash --target XK-EVK-XU416 --data xcore_flash_binary.out
+
   xrun --xscope bin/app_yolov8_classification.xe
 
 Generated files
@@ -55,12 +58,10 @@ The ``src/model.tflite.cpp`` and ``src/model.tflite.h`` files are generated
 source files used by the CMake build. The ``src/model_flash.params`` and
 ``xcore_flash_binary.out`` files contain the model weights for flash.
 
-After Ultralytics exports ONNX, the script runs a strict full-int8 TensorFlow
-Lite conversion with ``onnx2tf`` before invoking ``xcore-opt``. This avoids
-passing hybrid TFLite models to TFLite Micro.
-
-This example also includes a compatibility shim for pre-release ``xmos-ai-tools``
-wheels that import ``opcode2name`` from older ``tflite`` package layouts.
+Ultralytics exports the full-int8 TFLite model
+(``yolov8n-cls_saved_model/yolov8n-cls_full_integer_quant.tflite``), which
+``xcore-opt`` then optimises for xcore. The script finishes by running the lion
+image on the host interpreter and printing the inferred class.
 
 Output
 ------
@@ -68,6 +69,7 @@ Output
 In the example, we inference the model with a sample image of a LION. 
 Running the example should print::
 
+  Inferred class = 291 (score ...)
   Correct - Inferred class is LION!
 
 The same lion image is saved in raw format as ``lion.bin`` for inference on the

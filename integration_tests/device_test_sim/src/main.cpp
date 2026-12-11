@@ -2,22 +2,7 @@
 #include <assert.h>
 
 #include "model.tflite.h"
-#include "tensorflow/lite/micro/memory_helpers.h"
-
-// Self-check of the generated *_dims_len() / *_dims() helpers.
-static
-void check_dims(TfLiteTensor *tensor,
-                int dims_len, const int *dims, size_t tensor_bytes)
-{
-    size_t element_count = 1;
-    size_t element_size = 0;
-
-    for (auto i = 0; i < dims_len; i++) {
-        element_count *= dims[i];
-    }
-    tflite_micro::TfLiteTypeSizeOf(tensor->type, &element_size);
-    assert(element_count * element_size == tensor_bytes);
-}
+#include "test_utils.h"
 
 static
 void get_input(int8_t *inputs, unsigned input_size)

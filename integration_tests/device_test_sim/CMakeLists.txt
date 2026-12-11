@@ -4,6 +4,8 @@ project(test_sim)
 
 set(XMOS_SANDBOX_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
+list(APPEND APP_INCLUDES "${CMAKE_CURRENT_LIST_DIR}/../test_utils/")
+
 if(NOT DEFINED APP_HW_TARGET)
   set(APP_HW_TARGET XK-EVK-XU316)
 endif()

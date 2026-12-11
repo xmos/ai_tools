@@ -5,10 +5,13 @@
 #include <stddef.h>
 
 #include "tensorflow/lite/micro/memory_helpers.h"
+#include "model.tflite.h"
 
-static void check_dims(TfLiteTensor *tensor,
-                       int dims_len, const int *dims, size_t tensor_bytes)
-{
+static void check_dims(TfLiteTensor *tensor, size_t tensor_bytes)
+{  
+    int dims_len = tensor->dims->size;
+    int *dims = tensor->dims->data;
+
     size_t element_count = 1;
     size_t element_size = 0;
 

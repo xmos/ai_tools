@@ -6,17 +6,28 @@
 extern "C" {
 void run(unsigned io_channel) {
   model_init(NULL);
-  unsigned input_size = model_input_size(0);
-  unsigned output_size = model_output_size(0);
-  TfLiteTensor *input = model_input(0);
-  TfLiteTensor *output = model_output(0);
-  int input_dims_len = model_input_dims_len(0);
-  int output_dims_len = model_output_dims_len(0);
-  int *input_dims = model_input_dims(0);
-  int *output_dims = model_output_dims(0);
+  size_t num_inputs = model_inputs();
+  size_t num_outputs = model_outputs();
 
-  check_dims(input, input_dims_len, input_dims, input_size);
-  check_dims(output, output_dims_len, output_dims, output_size);
+  num_inputs = 1; // the logic before, only process single input
+  num_outputs = 1; // the logic before, only process single output
+
+  // check the inputs dims
+  for (size_t i = 0; i < num_inputs; i++) {
+      int8_t *inputs = (int8_t *)model_input_ptr(i);
+      unsigned input_size = model_input_size(i);
+
+      TfLiteTensor *input_tsr = model_input(i);
+      check_dims(input_tsr, input_size);
+  }
+
+  // check the outputs dims
+  for (size_t i = 0; i < num_outputs; i++) {
+      TfLiteTensor *output_tsr = model_output(i);
+      unsigned output_size = model_output_size(i);
+
+      check_dims(output_tsr, output_size);
+  }
 
   model_ioserver(io_channel);
 }

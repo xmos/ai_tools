@@ -105,7 +105,7 @@ def load_models(hw_target):
 
 def _run(template, timeout=None, **paths):
     """Format a command template with paths, run it in this folder, return its stdout."""
-    command = shlex.split(template.format(**paths))
+    command = [argument.format(**paths) for argument in shlex.split(template)]
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout)
     assert result.returncode == 0, result.stdout + result.stderr
     return result.stdout

@@ -1,0 +1,68 @@
+@startuml jenkins_pipeline
+' The ai_tools Jenkins pipeline on develop: stages, agents and what is
+' passed between them (stashes). Traced in ai_tools/Jenkinsfile (develop).
+' Colours: build #2B9CFF, lib_tflite_micro #A8D5FF, test #00C850,
+' release only #CCCCCC.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ActivityBorderColor #333333
+skinparam ActivityFontColor #111111
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #333333
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+
+title ai_tools Jenkins pipeline (develop)
+
+start
+note right
+  Runs on <b>PRs</b> and on <b>beta / official release</b> jobs.
+  Tools: XTC <b>15.3.1</b> (XS3), <b>slipgate</b> (VX4, xcc).
+end note
+
+#A8D5FF:<b>Build device runtime</b>  (Linux)
+version check, then lib_tflite_micro:
+make build_vx4 · build_xs3 · build_install · build;
+note right: stash <b>release_archive.zip</b>
+
+fork
+  #2B9CFF:<b>Build Linux runtime</b>
+  unzip device libs, host libs (CMake),
+  xcore-opt (Bazel) + lit tests,
+  setup.py bdist_wheel + auditwheel;
+fork again
+  #2B9CFF:<b>Build Windows runtime</b>
+  same, no lit tests;
+fork again
+  #2B9CFF:<b>Build Mac runtime</b>
+  same, xcore-opt built twice
+  (arm64 + x86_64, joined with lipo);
+end fork
+note right: stash <b>linux / windows / mac wheel</b>
+
+if (release job?) then (no: PR)
+  #2B9CFF:<b>Build examples</b>
+  install the Linux wheel, build examples/;
+  fork
+    #00C850:<b>Linux test</b>
+    integration tests (host) + notebooks;
+  fork again
+    #00C850:<b>Mac test</b>
+    integration tests (host);
+  fork again
+    #00C850:<b>Windows test</b>
+    integration tests (host);
+  fork again
+    #00C850:<b>Device test</b>  (xcore.ai explorer)
+    xsim XS3 + VX4, then real hardware;
+  end fork
+else (yes)
+  #CCCCCC:<b>Publish</b>
+  twine upload of the 3 wheels to PyPI;
+endif
+stop
+@enduml

@@ -1,0 +1,62 @@
+@startuml pad_pass_sequence
+' One pass for dummies: tfl.pad from the model to the device.
+' Numbers are real: xcore-opt --mlir-io Test/valid_pad.mlir --xcore-replace-pad
+' Traced in:
+'   ai_tools/xformer/Transforms/ReplacePad.cpp (ReplacePadPattern)
+'   ai_tools/xformer/IR/XCoreOps.td (XC_PadOp)
+'   ai_tools/xformer/Transforms/TranslateToCustomOp.cpp (PadOp::buildCustomOptions)
+'   lib_tflite_micro/src/tflite-xcore-kernels/xcore_pad.cc (Init, Eval)
+' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, lib_nn #00C850,
+' third party / generated #CCCCCC.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.2
+skinparam SequenceLifeLineBorderColor #999999
+skinparam SequenceGroupBorderColor #999999
+skinparam SequenceGroupHeaderFontStyle bold
+skinparam SequenceDividerBackgroundColor #EEEEEE
+skinparam SequenceDividerBorderColor #999999
+skinparam SequenceDividerFontStyle bold
+skinparam ParticipantBorderColor #333333
+skinparam ParticipantFontColor #111111
+skinparam ParticipantPadding 12
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+skinparam BoxPadding 8
+
+participant "<b>model</b>\n.tflite as MLIR" as m #CCCCCC
+participant "<b>ReplacePad</b>\nReplacePad.cpp" as rp #2B9CFF
+participant "<b>TranslateToCustomOp</b>\nTranslateToCustomOp.cpp" as tc #2B9CFF
+participant "<b>XC_pad kernel</b>\nxcore_pad.cc" as k #A8D5FF
+participant "<b>lib_nn</b>\nvpu_mem" as nn #00C850
+
+== 1 · Compile time (xcore-opt, on your PC) ==
+m -> rp : tfl.pad: 1x8x8x9 float, pad 1 row at the bottom\nand 1 column on the right -> 1x9x9x9
+rp -> rp : merge axes: 8 rows x 72 values -> 9 rows x 81 values
+rp -> rp : count in bytes (float = 4)
+note right of rp
+  <b>start</b> 0         bytes before the first row
+  <b>size</b> 288        bytes per input row (72 x 4)
+  <b>pad_size</b> 36     gap after each row (9 x 4)
+  <b>num_copies</b> 7    rows followed by a gap
+  <b>end</b> 360         after the last row (324 + 36)
+  <b>use_vpu</b> true    all multiples of 4
+end note
+rp -> m : replace with xc.pad {start, size, pad_size, ...}
+m -> tc : xc.pad
+tc -> m : tfl.custom "XC_pad"\nflexbuffer keys s, l, p, n, z, e, v
+
+== 2 · Run time (on the device) ==
+m -> k : Init(): read s, l, p, n, z, e, v\npick vpu_memmove_word_aligned or memmove
+m -> k : Eval()
+k -> nn : vpu_memset_256: fill start
+loop num_copies times
+  k -> nn : copy one row (size bytes)
+  k -> nn : vpu_memset_256: fill the gap (pad_size bytes)
+end
+k -> nn : copy the last row, fill end
+@enduml

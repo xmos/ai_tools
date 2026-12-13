@@ -34,8 +34,8 @@ compile_options = {
 }
 
 compiler_flags = {
-    "XK-EVK-XU316": "-O3;-g;-mcmodel=large",
-    "XK-EVK-XU416": "-O3;-g",
+    "XK-EVK-XU316": "-O3;-g;-fcmdline-buffer-bytes=512;-mcmodel=large",
+    "XK-EVK-XU416": "-O3;-g;-fcmdline-buffer-bytes=512",
 }
 
 
@@ -115,24 +115,58 @@ def get_tolerances(dtype):
         return FLOAT_RTOL, FLOAT_ATOL
     return INT8_RTOL, INT8_ATOL
 
-
-def run_model_host(model_path, work_dir, input_mode="random"):
+def prepare_inputs_outputs(model_path, work_dir, input_mode="random"):
     interpreter = TFLMHostInterpreter()
     try:
         interpreter.set_model(model_path=str(model_path))
-        input_details = interpreter.get_input_details()[0]
-        output_details = interpreter.get_output_details()[0]
-        inputs = generate_input(input_details["shape"], input_details["dtype"], input_mode)
-        inputs.tofile(work_dir / "input.bin")
-        interpreter.set_tensor(0, inputs)
-        interpreter.invoke()
-        outputs = interpreter.get_tensor(output_details["index"]).copy()
-        outputs.tofile(work_dir / "host_output.bin")
-        return input_details, output_details
+        input_files = []
+        host_output_files = []   
+        device_output_files = []
+        for idx, input_details in enumerate(interpreter.get_input_details()):
+            inputs = generate_input(input_details["shape"], input_details["dtype"], input_mode)
+            file_name = work_dir / f"input_{idx}.bin"
+            inputs.tofile(file_name)
+            input_files.append(file_name)
+
+        for idx, _ in enumerate(interpreter.get_output_details()):
+            host_file_name = work_dir / f"output_{idx}.bin"
+            host_output_files.append(host_file_name)
+
+            device_file_name = work_dir / f"device_output_{idx}.bin"
+            device_output_files.append(device_file_name)
+
+
+        return input_files, host_output_files, device_output_files
     finally:
         interpreter.close()
 
-def run_model_reference(model, work_dir, host_id, host_od):
+
+def run_model_host(model_path, input_files, output_files):
+    interpreter = TFLMHostInterpreter()
+    try:
+        interpreter.set_model(model_path=str(model_path))
+
+        input_info = []
+        for idx, host_input_details in enumerate(interpreter.get_input_details()):
+            file_name = input_files[idx]
+            inputs = np.fromfile(file_name, dtype=host_input_details["dtype"]).reshape(host_input_details["shape"])
+            interpreter.set_tensor(idx, inputs)
+            input_info.append((host_input_details, file_name))
+
+        interpreter.invoke()
+
+        output_info = []
+        for idx, output_details in enumerate(interpreter.get_output_details()):
+            outputs = interpreter.get_tensor(output_details["index"]).copy()
+            file_name = output_files[idx]
+            outputs.tofile(file_name)
+            output_info.append((output_details, file_name))
+
+        return input_info, output_info
+    finally:
+        interpreter.close()
+
+def run_model_reference(model, input_files, output_files):
     import tensorflow as tf
     # Use TFLite's builtin kernels
     interp = tf.lite.Interpreter(
@@ -140,20 +174,33 @@ def run_model_reference(model, work_dir, host_id, host_od):
         experimental_op_resolver_type=tf.lite.experimental.OpResolverType.BUILTIN_REF,
     )
     interp.allocate_tensors()
-    id = interp.get_input_details()[0]
-    od = interp.get_output_details()[0]
-    inputs = np.fromfile(work_dir / "input.bin", dtype=id["dtype"]).reshape(id["shape"])
-    interp.set_tensor(id["index"], inputs)
+
+    ref_inputs = interp.get_input_details()
+    for idx, ref_input_details in enumerate(ref_inputs):
+        file_name = input_files[idx]
+
+        inputs = np.fromfile(file_name, dtype=ref_input_details["dtype"]).reshape(ref_input_details["shape"])
+        interp.set_tensor(ref_input_details["index"], inputs)
+
     interp.invoke()
-    outputs = interp.get_tensor(od["index"])
-    outputs.tofile(work_dir / "sim_output.bin")
-    return id, od
+
+    ref_out_files = []
+    ref_outputs = interp.get_output_details()
+    for idx, ref_output_details in enumerate(ref_outputs):
+        file_name = output_files[idx]
+
+        outputs = interp.get_tensor(ref_output_details["index"])
+        outputs.tofile(file_name)
+        ref_out_files.append((ref_output_details, file_name))
+
+    return ref_out_files
 
 
-def run_model_device(cfg_name, work_dir):
+def run_model_device(cfg_name, work_dir, input_files, output_files):
     binary_path = cwd / "bin" / cfg_name / f"test_sim_{cfg_name}.xe"
+    args = [f.name for f in input_files] + [f.name for f in output_files]
     result = subprocess.run(
-        ["xsim", str(binary_path)],
+        ["xsim", "--args", str(binary_path), *args],
         cwd=work_dir,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -204,17 +251,29 @@ def pipeline_model(model_path: Path, hw_target="XK-EVK-XU316", input_mode="rando
     if hw_target not in reference_targets:
         compile_model_device(exported_model_cpp, cfg_name, hw_target)
 
+    # prepare inputs and outputs for both sides
+    input_files, host_output_files, device_output_files = prepare_inputs_outputs(exported_model, work_dir, input_mode)
+
     # run both
-    id, od = run_model_host(exported_model, work_dir, input_mode)
+    id, od = run_model_host(exported_model, input_files, host_output_files)
+
     if hw_target in reference_targets:
-        run_model_reference(model_path, work_dir, id, od)
+        ref_od = run_model_reference(model_path, input_files, device_output_files)
     else:
-        run_model_device(cfg_name, work_dir)
-    output_dtype = od["dtype"]
-    output_shape = od["shape"]
-    host_outputs = np.fromfile(host_file, dtype=output_dtype).reshape(output_shape)
-    sim_outputs = np.fromfile(sim_file, dtype=output_dtype).reshape(output_shape)
-    return host_outputs, sim_outputs
+        run_model_device(cfg_name, work_dir, input_files, device_output_files)
+
+    out_pair_to_compare = []
+    for idx, (host_output_details, host_out_file) in enumerate(od):
+        output_dtype = host_output_details["dtype"]
+        output_shape = host_output_details["shape"]
+
+        host_outputs = np.fromfile(host_out_file, dtype=output_dtype).reshape(output_shape)
+
+        device_outputs = np.fromfile(device_output_files[idx], dtype=output_dtype).reshape(output_shape)
+
+        out_pair_to_compare.append((host_outputs, device_outputs))
+
+    return out_pair_to_compare
 
 
 @pytest.mark.parametrize("input_mode", ["random", "min", "max", "zero"])
@@ -231,38 +290,47 @@ def test_pipeline(model_file, input_mode, request):
     request.node.user_properties.append(("model", model_name))
     request.node.user_properties.append(("hw_target", hw_target))
     request.node.user_properties.append(("input_mode", input_mode))
-    host_outputs, sim_outputs = pipeline_model(model_file, hw_target, input_mode)
-    rtol, atol = get_tolerances(host_outputs.dtype)
-    host_values = host_outputs.astype(np.float64)
-    sim_values = sim_outputs.astype(np.float64)
-    differences = np.abs(sim_values - host_values)
-    matches = np.isclose(sim_values, host_values, rtol=rtol, atol=atol, equal_nan=True)
-    max_diff = float(differences.max(initial=0))
-    mean_diff = float(differences.mean()) if differences.size else 0
-    outside_tolerance = int(np.count_nonzero(~matches))
-    request.node.user_properties.extend(
-        [
-            ("max_abs_diff", max_diff),
-            ("mean_abs_diff", mean_diff),
-            ("values_outside_tolerance", outside_tolerance),
-            ("output_elements", int(differences.size)),
-            ("rtol", rtol),
-            ("atol", atol),
-        ]
-    )
-    print(f"Model: {model_file.relative_to(MODEL_FOLDER)}; target: {hw_target}")
-    print(f"Input mode: {input_mode}")
-    print(f"Output dtype: {host_outputs.dtype}; shape: {host_outputs.shape}")
-    print(
-        f"max_diff={max_diff} mean_diff={mean_diff} "
-        f"outside_tol={outside_tolerance}/{differences.size} rtol={rtol} atol={atol}"
-    )
-    np.testing.assert_allclose(sim_values, host_values, rtol=rtol, atol=atol)
+
+    out_pair = pipeline_model(model_file, hw_target, input_mode)
+    rtol, atol = get_tolerances(out_pair[0][0].dtype)
+
+    for idx, (host_outputs, sim_outputs) in enumerate(out_pair):
+        print(f"Comparing outputs #{idx} for input mode: {input_mode}")
+        host_values = host_outputs.astype(np.float64)
+        sim_values = sim_outputs.astype(np.float64)
+        differences = np.abs(sim_values - host_values)
+        matches = np.isclose(sim_values, host_values, rtol=rtol, atol=atol, equal_nan=True)
+
+        max_diff = float(differences.max(initial=0))
+        mean_diff = float(differences.mean()) if differences.size else 0
+        outside_tolerance = int(np.count_nonzero(~matches))
+        request.node.user_properties.extend(
+            [
+                ("max_abs_diff", max_diff),
+                ("mean_abs_diff", mean_diff),
+                ("values_outside_tolerance", outside_tolerance),
+                ("output_elements", int(differences.size)),
+                ("rtol", rtol),
+                ("atol", atol),
+            ]
+        )
+        print(f"Model: {model_file.relative_to(MODEL_FOLDER)}; target: {hw_target}")
+        print(f"Input mode: {input_mode}")
+        print(f"Output dtype: {host_outputs.dtype}; shape: {host_outputs.shape}")
+        print(
+            f"max_diff={max_diff} mean_diff={mean_diff} "
+            f"outside_tol={outside_tolerance}/{differences.size} rtol={rtol} atol={atol}"
+        )
+        np.testing.assert_allclose(sim_values, host_values, rtol=rtol, atol=atol)
 
 
 if __name__ == "__main__":
     model_path = MODEL_FOLDER / "8x8/test_add/test_add_0.tflite"
-    host_outputs, sim_outputs = pipeline_model(model_path)
-    rtol, atol = get_tolerances(host_outputs.dtype)
-    np.testing.assert_allclose(sim_outputs, host_outputs, rtol=rtol, atol=atol)
+    out_pair = pipeline_model(model_path)
+    for idx, (host_outputs, sim_outputs) in enumerate(out_pair):
+        print(f"Comparing outputs #{idx} for input mode: random")
+        host_outputs, sim_outputs = out_pair[idx]
+        rtol, atol = get_tolerances(host_outputs.dtype)
+        np.testing.assert_allclose(sim_outputs, host_outputs, rtol=rtol, atol=atol)
+
     print(f"PASS: {model_path.name}")

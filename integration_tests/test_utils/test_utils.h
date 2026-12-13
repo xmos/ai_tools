@@ -21,7 +21,6 @@ static void check_dims(TfLiteTensor *tensor, int dims_len, int *dims, size_t ten
 
 static void inputs_dim_check() {
     size_t num_inputs = model_inputs();
-    num_inputs = 1; // TODO: handle multiple inputs if needed
 
     for (size_t i = 0; i < num_inputs; i++) {
         unsigned input_size = model_input_size(i);
@@ -37,7 +36,6 @@ static void inputs_dim_check() {
 
 static void outputs_dim_check() {
     size_t num_outputs = model_outputs();
-    num_outputs = 1; // TODO: handle multiple outputs if needed
 
     for (size_t i = 0; i < num_outputs; i++) {
         TfLiteTensor *output_tsr = model_output(i);
@@ -52,9 +50,9 @@ static void outputs_dim_check() {
 }
 
 static
-void get_input(int8_t *inputs, unsigned input_size)
+void get_input(int8_t *inputs, unsigned input_size, char *file_name)
 {
-    FILE * input_file = fopen("input.bin", "rb");
+    FILE * input_file = fopen(file_name, "rb");
     assert(input_file != NULL);
 
     // check size of file should be exact to input
@@ -68,9 +66,9 @@ void get_input(int8_t *inputs, unsigned input_size)
 }
 
 static
-void set_output(int8_t *outputs, unsigned output_size)
+void set_output(int8_t *outputs, unsigned output_size, char *file_name)
 {
-    FILE * output_file = fopen("sim_output.bin", "wb");
+    FILE * output_file = fopen(file_name, "wb");
     assert(output_file != NULL);
     fwrite(outputs, 1, output_size, output_file);
     fclose(output_file);

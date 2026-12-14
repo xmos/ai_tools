@@ -21,7 +21,7 @@ sample_image = cwd / "lion.bin"  # 160x160x3 uint8, ImageNet class 291
 def _parse_args():
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description="Export YOLOv8 classification model and flash image")
-    parser.add_argument("--vx4", action="store_true", help="target VX4A (default XS3A)")
+    parser.add_argument("--vx4", action="store_true", help="target VX4B (default XS3A)")
     return parser.parse_args()
 
 
@@ -40,7 +40,7 @@ def _convert_params(vx4):
         ("xcore-naming-prefix", "model_"),
     ]
     if vx4:
-        params.append(("xcore-target-arch", "VX4A"))
+        params.append(("xcore-target-arch", "VX4B"))
     return params
 
 

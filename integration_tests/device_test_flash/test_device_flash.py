@@ -51,7 +51,7 @@ FLOAT_RTOL, FLOAT_ATOL = 1e-5, 1e-6
 TARGET_SHORT = {"XK-EVK-XU316": "xs3", "XK-EVK-XU416": "vx4"}
 EXPORT_OPTIONS = {
     "XK-EVK-XU316": [],
-    "XK-EVK-XU416": [("xcore-target-arch", "VX4A")],
+    "XK-EVK-XU416": [("xcore-target-arch", "VX4B")],
 }
 
 # Command templates, formatted with the paths below

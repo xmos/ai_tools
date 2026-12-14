@@ -1,3 +1,5 @@
+import argparse
+
 import numpy as np
 
 from xmos_ai_tools import xformer
@@ -38,7 +40,7 @@ def get_mobilenetv2():
 # operator splitting isn't documented yet. This configuration works well for
 # MobileNetV2, reach out if you need assistance with other complex models
 
-def optimize_mobilenetv2():
+def optimize_mobilenetv2(vx4=False):
     xformer.convert(
         TFLITE_MODEL_PATH,
         OPT_MODEL_PATH,
@@ -51,7 +53,8 @@ def optimize_mobilenetv2():
             ("xcore-op-split-bottom-op", "10"),
             ("xcore-op-split-num-splits", "7"),
             ("xcore-conv-err-threshold", "3"),
-        ],
+        ]
+        + ([("xcore-target-arch", "VX4A")] if vx4 else []),
     )
 
     # Generate flash binary
@@ -68,8 +71,12 @@ if __name__ == "__main__":
     #######################################################################
     # Running the model on xcore host interpreter with sample input image #
     #######################################################################
+    parser = argparse.ArgumentParser(description="Export MobileNetV2 and flash image")
+    parser.add_argument("--vx4", action="store_true", help="target VX4A (default XS3A)")
+    args = parser.parse_args()
+
     get_mobilenetv2()
-    optimize_mobilenetv2()
+    optimize_mobilenetv2(vx4=args.vx4)
 
     # Sample image of a lion (ImageNet class 291)
     with open("lion.bin", "rb") as f:

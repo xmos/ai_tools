@@ -10,6 +10,12 @@ sys.stdout = sys.stderr
 
 def pytest_addoption(parser):
     parser.addoption(
+        "--hw-target",
+        default="XK-EVK-XU316",
+        choices=("XK-EVK-XU316", "XK-EVK-XU416", "REF-XS3", "REF-VX4"),
+        help="Device target, or REF-XS3/REF-VX4 for Linux TensorFlow Lite",
+    )
+    parser.addoption(
         "--s",
         default=False,
         action="store_true",

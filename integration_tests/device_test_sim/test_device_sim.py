@@ -29,7 +29,7 @@ compile_options = {
     "XK-EVK-XU316": [("xcore-thread-count", THREAD_COUNT)],
     "XK-EVK-XU416": [
         ("xcore-thread-count", THREAD_COUNT),
-        ("xcore-target-arch", "VX4A"),
+        ("xcore-target-arch", "VX4B"),
     ],
 }
 

@@ -50,7 +50,7 @@ if(APP_BUILD_ARCH STREQUAL "xs3a" OR "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL XCORE_
     set(XMOS_AITOOLSLIB_LIBRARIES "${lib_path}/libxtflitemicro_xs3a.a")
 elseif(APP_BUILD_ARCH STREQUAL "vx4b" OR "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL XCORE_VX4 OR "${CMAKE_SYSTEM_PROCESSOR}" STREQUAL XCORE_VX4B)
     set(XMOS_AITOOLSLIB_LIBRARIES "${lib_path}/libxtflitemicro_vx4b.a")
-    list(APPEND XMOS_AITOOLSLIB_DEFINITIONS "__VX4A__") # TODO legacy code
+    list(APPEND XMOS_AITOOLSLIB_DEFINITIONS "__VX4B__") # TODO legacy code
     set(XMOS_AITOOLSLIB_COMPILE_OPTIONS -Wfptrgroup -ffunction-sections -fdata-sections -Os)
     set(XMOS_AITOOLSLIB_LINK_OPTIONS -lxc -Wl,--gc-sections)
 else()

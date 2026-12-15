@@ -15,13 +15,13 @@ model_out = cwd / "src/model.tflite"
 def _parse_args():
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description="Export model with weights in the binary")
-    parser.add_argument("--vx4", action="store_true", help="target VX4A (default XS3A)")
+    parser.add_argument("--vx4", action="store_true", help="target VX4B (default XS3A)")
     return parser.parse_args()
 
 
 def _convert_params(vx4):
     """xformer options: none for XS3, target arch for vx4."""
-    return [("xcore-target-arch", "VX4A")] if vx4 else []
+    return [("xcore-target-arch", "VX4B")] if vx4 else []
 
 
 def export(vx4=False):

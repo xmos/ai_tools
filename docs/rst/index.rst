@@ -23,42 +23,26 @@ that are optimised, and how to build the ``xformer`` from source should you
 wish to do so.
 
 
-.. include:: xcore-ai-coding.rst
 
-|newpage|
+.. toctree::
+    :maxdepth: 3
 
-.. include:: prepare.rst
+    xcore-ai-coding.rst
+    prepare.rst
+    flow.rst
+    pytorch.rst
+    flash.rst
+    changelog.rst
+    options.rst
+    operators.rst
+    build-from-source.rst
+    faq.rst
 
-|newpage|
+Copyright & Disclaimer
+======================
 
-.. include:: flow.rst
+|XMOS copyright|
 
-|newpage|
+|XMOS disclaimer|
 
-.. include:: pytorch.rst
-
-|newpage|
-
-.. include:: flash.rst
-
-|newpage|
-
-.. include:: changelog.rst
-
-|appendices|
-
-|newpage|
-
-.. include:: options.rst
-
-|newpage|
-
-.. include:: operators.rst
-
-|newpage|
-
-.. include:: build-from-source.rst
-
-|newpage|
-
-.. include:: faq.rst
+|XMOS trademarks|

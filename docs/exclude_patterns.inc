@@ -25,19 +25,6 @@ docs/notebooks/pytorch_to_tflite/YOLOv8
 docs/README.rst
 docs/rst/arena_sharing.rst
 
-# Pulled into docs/rst/index.rst via ".. include::", so not built standalone
-docs/rst/build-from-source.rst
-docs/rst/changelog.rst
-docs/rst/faq.rst
-docs/rst/flash.rst
-docs/rst/flow.rst
-docs/rst/operators.rst
-docs/rst/options.rst
-docs/rst/prepare.rst
-docs/rst/pytorch.rst
-docs/rst/xcore-ai-coding.rst
-docs/rst/pytorch.rst
-
 
 # Local tooling / virtual environments
 .doc_venv

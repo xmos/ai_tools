@@ -18,6 +18,8 @@ xformer
 docs/notebooks/README.rst
 docs/notebooks/keras_to_xcore.ipynb
 docs/notebooks/optimise_for_xcore.ipynb
+docs/notebooks/pytorch_to_tflite/mobilenet/pytorch2keras.ipynb
+docs/notebooks/pytorch_to_tflite/mobilenet/pytorch_to_tflite.ipynb
 docs/notebooks/pytorch_to_tflite/LSTM
 docs/notebooks/pytorch_to_tflite/YOLOv8
 docs/README.rst
@@ -34,6 +36,8 @@ docs/rst/options.rst
 docs/rst/prepare.rst
 docs/rst/pytorch.rst
 docs/rst/xcore-ai-coding.rst
+docs/rst/pytorch.rst
+
 
 # Local tooling / virtual environments
 .doc_venv

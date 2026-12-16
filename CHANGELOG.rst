@@ -2,7 +2,7 @@ xmos ai_tools change log
 ========================
 
 1.5.0
-----------
+-----
 
 * CHANGED: replace VX4 target architecture name VX4A with VX4B.
 * ADDED: VX4 (XK-EVK-XU416) flash support; flash examples build and run on XS3 and VX4.

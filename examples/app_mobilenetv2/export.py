@@ -54,7 +54,7 @@ def optimize_mobilenetv2(vx4=False):
             ("xcore-op-split-num-splits", "7"),
             ("xcore-conv-err-threshold", "3"),
         ]
-        + ([("xcore-target-arch", "VX4A")] if vx4 else []),
+        + ([("xcore-target-arch", "VX4B")] if vx4 else []),
     )
 
     # Generate flash binary
@@ -72,7 +72,7 @@ if __name__ == "__main__":
     # Running the model on xcore host interpreter with sample input image #
     #######################################################################
     parser = argparse.ArgumentParser(description="Export MobileNetV2 and flash image")
-    parser.add_argument("--vx4", action="store_true", help="target VX4A (default XS3A)")
+    parser.add_argument("--vx4", action="store_true", help="target VX4B (default XS3A)")
     args = parser.parse_args()
 
     get_mobilenetv2()

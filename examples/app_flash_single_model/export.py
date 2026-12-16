@@ -17,7 +17,7 @@ flash_out = cwd / "xcore_flash_binary.out"
 def _parse_args():
     """Parse command-line options."""
     parser = argparse.ArgumentParser(description="Export model and flash image")
-    parser.add_argument("--vx4", action="store_true", help="target VX4A (default XS3A)")
+    parser.add_argument("--vx4", action="store_true", help="target VX4B (default XS3A)")
     return parser.parse_args()
 
 
@@ -25,7 +25,7 @@ def _convert_params(vx4):
     """xformer options: external weights file, plus target arch for vx4."""
     params = [("xcore-weights-file", params_file)]
     if vx4:
-        params.append(("xcore-target-arch", "VX4A"))
+        params.append(("xcore-target-arch", "VX4B"))
     return params
 
 

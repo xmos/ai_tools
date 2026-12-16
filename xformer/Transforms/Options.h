@@ -11,7 +11,7 @@ namespace xcore {
 
 enum TargetArch {
   XS3A,
-  VX4A,
+  VX4B,
 };
 
 extern llvm::cl::opt<unsigned> quadraticLookupErrorOption;

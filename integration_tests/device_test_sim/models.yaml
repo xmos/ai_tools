@@ -24,5 +24,6 @@
 - custom_models/transpose3.tflite
 - custom_models/transpose4.tflite
 - custom_models/transpose5.tflite
+- custom_models/mul2_then_conv1x1.tflite
 - float32/test_pad/test_pad_21.tflite
 - float32/test_slice/test_slice_13.tflite

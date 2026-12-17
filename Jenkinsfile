@@ -165,7 +165,7 @@ pipeline {
   environment {
     REPO = 'ai_tools'
     BAZELISK_RELEASE_URL = 'https://github.com/bazelbuild/bazelisk/releases/download/v1.19.0'
-    SETUPTOOLS_SCM_PRETEND_VERSION = "1.4.5"
+    SETUPTOOLS_SCM_PRETEND_VERSION = "1.5.0"
   }
 
   parameters {
@@ -176,7 +176,7 @@ pipeline {
     )
     string(
       name: 'TOOLS_VERSION_VX_XCC',
-      defaultValue: 'slipgate@master:145',
+      defaultValue: 'xtc@16.0.0',
       description: 'VX (XTC) tools version'
     )
   }

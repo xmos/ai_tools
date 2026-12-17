@@ -38,7 +38,7 @@ static cl::OptionCategory XformerCategory("Xformer options");
 
 llvm::cl::opt<TargetArch> targetArchOption(
     "xcore-target-arch", cl::desc("Choose target architecture:"),
-    cl::values(clEnumVal(XS3A, "XS3A"), clEnumVal(VX4A, "VX4A")),
+    cl::values(clEnumVal(XS3A, "XS3A"), clEnumVal(VX4B, "VX4B")),
     cl::init(XS3A), cl::cat(XformerCategory));
 
 llvm::cl::list<std::string> loadInputExternallyOption(

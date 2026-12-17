@@ -12,9 +12,7 @@ execute_process(
 set(XMOS_SANDBOX_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
 # hw and xscope
-if(NOT DEFINED APP_HW_TARGET)
-  set(APP_HW_TARGET XK-EVK-XU316)
-endif()
+set(APP_HW_TARGET XK-EVK-XU316) # XS3 only
 set(APP_XSCOPE_SRCS src/config.xscope)
 
 set(APP_INCLUDES 

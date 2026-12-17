@@ -1,6 +1,32 @@
 xmos ai_tools change log
 ========================
 
+1.5.0
+-----
+
+* CHANGED: replace VX4 target architecture name VX4A with VX4B.
+* ADDED: VX4 (XK-EVK-XU416) flash support; flash examples build and run on XS3 and VX4.
+* CHANGED: Unified flash API (``fast_flash_*``) across XS3 and VX4; XC callers pass ``&qspi`` to ``flash_server()``.
+* ADDED: Model input/output dims check in device simulation tests.
+* CHANGED: lib_tflite_micro runtime is installed with ``cmake --install`` instead of a release zip.
+* CHANGED: XNNPACK disabled in the device simulation reference interpreter.
+* FIXED: Python package README.
+* ADDED: Transpose optimizations; redundant double transposes are erased and transposes move over slice ops.
+* FIXED: Incorrect reshape parameter when fully connected input is 3D or above.
+
+1.4.5
+-----
+
+* FIXED: Improved bias and float conversion in Output Transformation for more accurate results.
+* ADDED: Export checks in tests if operations are unoptimised, preventing invalid exports.
+
+1.4.4
+-----
+
+* ADDED: Added batched matrix multiplication support.
+* ADDED: Integration simulation testing of vx4 and xs3 against reference.
+* FIXED: Layer ``mat_mul_generic_binary`` on vx4 platform.
+
 1.4.3.dev50
 -----------
 

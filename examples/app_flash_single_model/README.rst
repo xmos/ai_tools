@@ -5,13 +5,15 @@ Please consult `here <../../docs/rst/flow.rst>`_ on how to install the tools.
 
 In order to compile and run this example follow these steps::
 
-  python export.py
-  # For XS3 (XCORE.AI)
+  # configure (xs3)
   cmake -G "Unix Makefiles" -B build
-  # For VX4 (XCORE-400), use this configure command instead
+  # configure (vx4)
   cmake -G "Unix Makefiles" -B build -DAPP_HW_TARGET=XK-EVK-XU416
+  # build
   xmake -C build
-  xflash --target XK-EVK-XU316 --data xcore_flash_binary.out
+  # flash
+  xflash --data xcore_flash_binary.out
+  # run
   xrun --xscope bin/app_flash_single_model.xe
 
 When run, the program should print something similar to::

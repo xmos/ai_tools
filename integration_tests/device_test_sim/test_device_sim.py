@@ -34,8 +34,8 @@ compile_options = {
 }
 
 compiler_flags = {
-    "XK-EVK-XU316": "-O3;-g;-fcmdline-buffer-bytes=512;-mcmodel=large",
-    "XK-EVK-XU416": "-O3;-g;-fcmdline-buffer-bytes=512",
+    "XK-EVK-XU316": "-O3;-g;-mcmodel=large",
+    "XK-EVK-XU416": "-O3;-g",
 }
 
 
@@ -198,9 +198,8 @@ def run_model_reference(model, input_files, output_files):
 
 def run_model_device(cfg_name, work_dir, input_files, output_files):
     binary_path = cwd / "bin" / cfg_name / f"test_sim_{cfg_name}.xe"
-    args = [f.name for f in input_files] + [f.name for f in output_files]
     result = subprocess.run(
-        ["xsim", "--args", str(binary_path), *args],
+        ["xsim", str(binary_path)],
         cwd=work_dir,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -308,24 +307,21 @@ def compare_outputs(out_pair, request):
             first_host = host_values[first_pos].item()    # the values actually compared
             first_sim = sim_values[first_pos].item()
 
-            request.node.user_properties.extend(
-                [
-                    ("first_mismatch_output", idx),
-                    ("first_mismatch_index", str(first_pos)),
-                    ("first_mismatch_host", first_host),
-                    ("first_mismatch_sim", first_sim),
-                ]
-            )
-            request.node.user_properties.extend(
-                [
-                    ("max_abs_diff", max_diff),
-                    ("mean_abs_diff", mean_diff),
-                    ("values_outside_tolerance", outside_tolerance),
-                    ("output_elements", int(differences.size)),
-                    ("rtol", rtol),
-                    ("atol", atol),
-                ]
-            )
+            if "first_mismatch_output" not in dict(request.node.user_properties):
+                 request.node.user_properties.extend(
+                     [
+                         ("first_mismatch_output", idx),
+                         ("first_mismatch_index", str(first_pos)),
+                         ("first_mismatch_host", first_host),
+                         ("first_mismatch_sim", first_sim),
+                         ("max_abs_diff", max_diff),
+                         ("mean_abs_diff", mean_diff),
+                         ("values_outside_tolerance", outside_tolerance),
+                         ("output_elements", int(differences.size)),
+                         ("rtol", rtol),
+                         ("atol", atol),
+                     ]
+                 )
             print(f"Model: {model_file}; target: {hw_target}")
             print(f"Input mode: {input_mode}; Output dtype: {host_outputs.dtype}; shape: {host_outputs.shape}")
             print(

@@ -22,7 +22,7 @@ namespace xcore {
 // Returns the VLMUL_SHR variant for the currently selected target arch
 inline nn_vlmul_shr_t getVlmulShr() {
   return targetArchOption == XS3A ? nn_vlmul_shr_t::VLMUL_SHR_XS3A
-                                  : nn_vlmul_shr_t::VLMUL_SHR_VX4A;
+                                  : nn_vlmul_shr_t::VLMUL_SHR_VX4B;
 }
 
 struct TFLConvArgs {

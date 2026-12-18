@@ -275,6 +275,73 @@ def pipeline_model(model_path: Path, hw_target="XK-EVK-XU316", input_mode="rando
 
     return out_pair_to_compare
 
+def compare_outputs(out_pair, request):
+    props = dict(request.node.user_properties)
+    model_file = props["model"]       
+    hw_target  = props["hw_target"]
+    input_mode = props["input_mode"]
+
+    is_match = []
+
+    for idx, (host_outputs, sim_outputs) in enumerate(out_pair):
+        print(f"Comparing outputs #{idx}")
+
+        rtol, atol = get_tolerances(host_outputs.dtype)
+        
+        host_values = host_outputs.astype(np.float64)
+        sim_values = sim_outputs.astype(np.float64)
+        
+
+        is_match.append(np.allclose(sim_values, host_values, rtol=rtol, atol=atol, equal_nan=True))
+
+        if not is_match[-1]:
+            differences = np.abs(sim_values - host_values)
+            matches = np.isclose(sim_values, host_values, rtol=rtol, atol=atol, equal_nan=True)
+    
+            max_diff = float(differences.max(initial=0))
+            mean_diff = float(differences.mean()) if differences.size else 0
+            outside_tolerance = int(np.count_nonzero(~matches))
+
+            # first mismatch: flat index of the first False -> N-d position in the output tensor
+            first_flat = int(np.flatnonzero(~matches)[0])
+            first_pos = tuple(int(i) for i in np.unravel_index(first_flat, host_outputs.shape))
+            first_host = host_values[first_pos].item()    # the values actually compared
+            first_sim = sim_values[first_pos].item()
+
+            request.node.user_properties.extend(
+                [
+                    ("first_mismatch_output", idx),
+                    ("first_mismatch_index", str(first_pos)),
+                    ("first_mismatch_host", first_host),
+                    ("first_mismatch_sim", first_sim),
+                ]
+            )
+            request.node.user_properties.extend(
+                [
+                    ("max_abs_diff", max_diff),
+                    ("mean_abs_diff", mean_diff),
+                    ("values_outside_tolerance", outside_tolerance),
+                    ("output_elements", int(differences.size)),
+                    ("rtol", rtol),
+                    ("atol", atol),
+                ]
+            )
+            print(f"Model: {model_file}; target: {hw_target}")
+            print(f"Input mode: {input_mode}; Output dtype: {host_outputs.dtype}; shape: {host_outputs.shape}")
+            print(
+                f"max_diff={max_diff} mean_diff={mean_diff} "
+                f"outside_tol={outside_tolerance}/{differences.size} rtol={rtol} atol={atol}"
+            )
+            print(
+                f"first mismatch at index {first_pos} (flat {first_flat}): "
+                f"host={first_host} sim={first_sim} diff={differences.flat[first_flat]}"
+            )
+    if all(is_match):
+        print("All outputs match.")
+    else:
+        print("Error! Some outputs do not match. see above for details.")
+
+    return all(is_match)
 
 @pytest.mark.parametrize("input_mode", ["random", "min", "max", "zero"])
 @pytest.mark.parametrize(
@@ -282,6 +349,7 @@ def pipeline_model(model_path: Path, hw_target="XK-EVK-XU316", input_mode="rando
     get_model_files(),
     ids=lambda model: str(model.relative_to(MODEL_FOLDER)),
 )
+
 def test_pipeline(model_file, input_mode, request):
     hw_target = request.config.getoption("hw_target")
     model_name = str(model_file.relative_to(MODEL_FOLDER))
@@ -292,36 +360,8 @@ def test_pipeline(model_file, input_mode, request):
     request.node.user_properties.append(("input_mode", input_mode))
 
     out_pair = pipeline_model(model_file, hw_target, input_mode)
-    rtol, atol = get_tolerances(out_pair[0][0].dtype)
-
-    for idx, (host_outputs, sim_outputs) in enumerate(out_pair):
-        print(f"Comparing outputs #{idx} for input mode: {input_mode}")
-        host_values = host_outputs.astype(np.float64)
-        sim_values = sim_outputs.astype(np.float64)
-        differences = np.abs(sim_values - host_values)
-        matches = np.isclose(sim_values, host_values, rtol=rtol, atol=atol, equal_nan=True)
-
-        max_diff = float(differences.max(initial=0))
-        mean_diff = float(differences.mean()) if differences.size else 0
-        outside_tolerance = int(np.count_nonzero(~matches))
-        request.node.user_properties.extend(
-            [
-                ("max_abs_diff", max_diff),
-                ("mean_abs_diff", mean_diff),
-                ("values_outside_tolerance", outside_tolerance),
-                ("output_elements", int(differences.size)),
-                ("rtol", rtol),
-                ("atol", atol),
-            ]
-        )
-        print(f"Model: {model_file.relative_to(MODEL_FOLDER)}; target: {hw_target}")
-        print(f"Input mode: {input_mode}")
-        print(f"Output dtype: {host_outputs.dtype}; shape: {host_outputs.shape}")
-        print(
-            f"max_diff={max_diff} mean_diff={mean_diff} "
-            f"outside_tol={outside_tolerance}/{differences.size} rtol={rtol} atol={atol}"
-        )
-        np.testing.assert_allclose(sim_values, host_values, rtol=rtol, atol=atol)
+    assert compare_outputs(out_pair, request)
+    
 
 
 if __name__ == "__main__":

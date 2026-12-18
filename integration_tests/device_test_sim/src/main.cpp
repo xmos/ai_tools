@@ -25,7 +25,7 @@ int main(int argc, char *argv[])
     for (size_t i = 0; i < num_inputs; i++) {
         int8_t *inputs = (int8_t *)model_input_ptr(i);
         unsigned input_size = model_input_size(i);
-        get_input(inputs, input_size, input_files[i]);
+        read_model_input(inputs, input_size, input_files[i]);
     }
     
     // invoke the model
@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
     for (size_t i = 0; i < num_outputs; i++) {
         int8_t *outputs = (int8_t *)model_output_ptr(i);
         unsigned output_size = model_output_size(i);
-        set_output(outputs, output_size, output_files[i]);
+        write_model_output(outputs, output_size, output_files[i]);
     }
     return 0;
 }

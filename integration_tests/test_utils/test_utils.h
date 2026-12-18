@@ -50,7 +50,7 @@ static void outputs_dim_check() {
 }
 
 static
-void get_input(int8_t *inputs, unsigned input_size, char *file_name)
+void read_model_input(int8_t *inputs, unsigned input_size, char *file_name)
 {
     FILE * input_file = fopen(file_name, "rb");
     assert(input_file != NULL);
@@ -66,7 +66,7 @@ void get_input(int8_t *inputs, unsigned input_size, char *file_name)
 }
 
 static
-void set_output(int8_t *outputs, unsigned output_size, char *file_name)
+void write_model_output(int8_t *outputs, unsigned output_size, char *file_name)
 {
     FILE * output_file = fopen(file_name, "wb");
     assert(output_file != NULL);

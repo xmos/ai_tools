@@ -17,6 +17,10 @@ FIELDS = (
     "output_elements",
     "rtol",
     "atol",
+    "first_mismatch_output",
+    "first_mismatch_index",
+    "first_mismatch_host",
+    "first_mismatch_sim",
     "error",
 )
 results = {}

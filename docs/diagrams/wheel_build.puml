@@ -1,0 +1,56 @@
+@startuml wheel_build
+' How the xmos-ai-tools wheel is made: three builds drop their outputs
+' into python/, then setup.py packs python/ into one wheel.
+' Traced in: ai_tools/Jenkinsfile (createDeviceZip, extractDeviceZipAndHeaders,
+'   buildXinterpreterAndHostLib, buildXformer, buildPyWheel),
+'   python/setup.py, python/xmos_ai_tools/xinterpreters/CMakeLists.txt
+' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, output #00C850.
+left to right direction
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 20
+skinparam ranksep 50
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.5
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 12
+skinparam rectangle {
+  BorderColor #333333
+  RoundCorner 18
+  FontColor #111111
+}
+
+!$c_ai  = "#2B9CFF"
+!$c_tlm = "#A8D5FF"
+!$c_out = "#00C850"
+!$c_dir = "#FFFFFF"
+
+!function $box($name, $what, $where)
+!return "<b>" + $name + "</b>\n" + $what + "\n<size:11><i>" + $where + "</i></size>"
+!endfunction
+
+title How the xmos-ai-tools wheel is made
+
+rectangle "$box('1 · device libs', 'make build_vx4 · build_xs3 · build_install\nCMake + XTC tools', 'third_party/lib_tflite_micro/')" as b1 $c_tlm
+rectangle "$box('2 · host libs', 'cmake -B build; cmake --build build --target install\nhost C++ compiler', 'python/xmos_ai_tools/xinterpreters/')" as b2 $c_tlm
+rectangle "$box('3 · compiler', 'bazel build //:xcore-opt', 'xformer/')" as b3 $c_ai
+
+rectangle "$box('runtime/', 'libxtflitemicro_{xs3a,vx4b}.a + headers\n(unzipped from release_archive.zip)\nlibhost_xtflitemicro.a', 'python/xmos_ai_tools/runtime/')" as d1 $c_dir
+rectangle "$box('xinterpreters/libs/', 'xtflm_python .so / .dylib / .dll', 'python/xmos_ai_tools/xinterpreters/libs/<os>/')" as d2 $c_dir
+rectangle "$box('bazel-bin/', 'xcore-opt', 'xformer/bazel-bin/')" as d3 $c_dir
+
+rectangle "$box('4 · pack', 'python setup.py bdist_wheel\nversion from SETUPTOOLS_SCM_PRETEND_VERSION', 'python/setup.py')" as pk $c_ai
+rectangle "$box('xmos-ai-tools wheel', 'xmos_ai_tools-<version>-py3-none-<platform>.whl\nLinux: auditwheel repair -> manylinux_2_31', 'python/dist/')" as whl $c_out
+
+b1 --> d1
+b2 --> d1
+b2 --> d2
+b3 --> d3
+d1 --> pk
+d2 --> pk
+d3 --> pk
+pk --> whl
+@enduml

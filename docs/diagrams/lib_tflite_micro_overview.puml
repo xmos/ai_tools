@@ -1,0 +1,54 @@
+@startuml lib_tflite_micro_overview
+' What is in lib_tflite_micro, what each component does, and where it is used.
+' Rows = component groups, columns = what it does + the three places it is built into.
+' Each row: $group(name, colour, parts, compile, host, device); one line per part in every cell.
+' Each part: $part(component, what it does). Each mark: $yes / $no / $emu, joined with "\n".
+' Traced in:
+'   lib_tflite_micro/CMakeLists.txt + sources.cmake (device lib: no TFLM_SOURCES, no XTFLIB_SOURCES)
+'   ai_tools/python/xmos_ai_tools/xinterpreters/CMakeLists.txt (host DLL: ALL_SOURCES + dll_interpreter.cc)
+'   ai_tools/xformer/lib_tflite_micro.BUILD, lib_tflmc.BUILD (xcore-opt)
+'   tflite_micro_compiler/src/Compiler.cc, generated model.tflite.cpp
+' Style: plantuml-table recipe (see where_ai_tools.puml).
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam rectangle {
+  BorderColor transparent
+  BackgroundColor transparent
+}
+
+!$c_ai  = "#2B9CFF"
+!$c_tlm = "#A8D5FF"
+!$c_nn  = "#00C850"
+!$c_ext = "#CCCCCC"
+
+!function $part($name, $desc)
+  !return "<U+00A0><U+00A0><b>" + $name + "</b>  " + $desc + "<U+00A0>"
+!endfunction
+
+!$yes = "<U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0>x"
+!$no  = "<U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><color:#999999>-</color>"
+!$emu = "<U+00A0><U+00A0><U+00A0><U+00A0><U+00A0><U+00A0>emulated"
+
+!procedure $group($name, $col, $parts, $c, $h, $d)
+|<$col> <b>$name</b> |$parts|$c|$h|$d|
+!endprocedure
+
+rectangle t [
+<b>What is in lib_tflite_micro?</b>   one source tree, built into three places
+<back:$c_tlm> lib_tflite_micro </back> our code      <back:$c_ext> tflite-micro </back> Google's TFLM, our fork (nested submodule)
+Every XC_* kernel calls <back:$c_nn> lib_nn </back>: VPU assembly on the device, C reference (NN_USE_REF) in xcore-opt and the host interpreter.
+
+<#FFFFFF,#999999>|<#333333><color:white> Component |<#333333><color:white> What it does |<$c_ai> xcore-opt  (compile) |<$c_ai> host interpreter |<$c_ai> device app |
+$group("xcore kernels", $c_tlm, $part("XC_* ops", "one per op: Init, Prepare, Eval → lib_nn") + "\n" + $part("custom options", "read the params xformer wrote") + "\n" + $part("RegisterXCOps()", "op name → kernel, for an interpreter"), $yes + "\n" + $yes + "\n" + $yes, $yes + "\n" + $yes + "\n" + $yes, $yes + "\n" + $yes + "\n" + $no)
+$group("Model compiler", $c_tlm, $part("tflmc", "runs TFLM once, writes model.tflite.cpp"), $yes, $no, $no)
+$group("Interpreter glue", $c_tlm, $part("inference_engine", "C API: load model, set inputs, invoke") + "\n" + $part("XCoreInterpreter", "MicroInterpreter + xcore context"), $no + "\n" + $no, $yes + "\n" + $yes, $no + "\n" + $no)
+$group("Device services", $c_tlm, $part("par_invoke / thread_call", "start threads, share a kernel's work") + "\n" + $part("load_weights", "XC_ld_weights asks a weights server") + "\n" + $part("flash_server", "serves weights from QSPI flash") + "\n" + $part("tile_ram_server", "serves weights from another tile") + "\n" + $part("ioserver", "tensors in and out over USB"), $emu + "\n" + $no + "\n" + $no + "\n" + $no + "\n" + $no, $emu + "\n" + $no + "\n" + $no + "\n" + $no + "\n" + $no, $yes + "\n" + $yes + "\n" + $yes + "\n" + $yes + "\n" + $yes)
+$group("tflite-micro", $c_ext, $part("builtin kernels", "reference C for ops xformer leaves") + "\n" + $part("MicroInterpreter", "parse the .tflite, plan memory, run ops") + "\n" + $part("arena allocators", "tensor arena, scratch buffers") + "\n" + $part("flatbuffers", "read the .tflite and custom options"), $yes + "\n" + $yes + "\n" + $yes + "\n" + $yes, $yes + "\n" + $yes + "\n" + $yes + "\n" + $yes, $yes + "\n" + $no + "\n" + $no + "\n" + $yes)
+
+On the device the generated <b>model.tflite.cpp</b> replaces the interpreter: it calls Register_XC_*() directly and brings its own arena code.
+On the host, XC_ld_weights is a plain memcpy, so no weights server is needed. flash_server is not in the vx4 clang build yet.
+]
+@enduml

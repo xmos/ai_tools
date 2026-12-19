@@ -1,0 +1,45 @@
+@startuml why_ai_tools
+' Why ai_tools: the gap between a trained model and an xcore tile.
+' Style follows sw_lovo/doc/img (XMOS blue/green, flat), slightly modernised.
+' Tile blocks follow the XS3 architecture doc: memory, ALU (execution unit), threads, resources.
+!include logos.iuml
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 20
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment center
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.5
+skinparam rectangle {
+  BorderColor #333333
+  RoundCorner 18
+  FontColor #111111
+}
+
+rectangle "<b>Trained model</b>\n\n<$tensorflow{scale=1.6}>   <$pytorch{scale=1.6}>   <$onnx{scale=1.6}>\nTensorFlow · PyTorch · ONNX\n\nfloat32 · GPU · GBs of RAM\nOS + dynamic allocation" as model #CCCCCC
+
+rectangle "<b>xmos-ai-tools</b>" as ait #EEEEEE {
+  rectangle "<b>xcore-opt</b> · compiler\n\ngraph → xcore ops\nVPU weight layout\noffline memory plan" as opt #2B9CFF
+  rectangle "<b>runtime</b>\n\nTFLM + xcore kernels\nlib_nn (VPU assembly)" as rt #2B9CFF
+}
+
+rectangle "<b>xcore tile</b>\nxcore.ai (XS3) / xcore-400 (VX4)" as tile #EEEEEE {
+  rectangle "<b>Memory</b>\n512 KB SRAM\ncode + model + arena" as mem #00C850
+  rectangle "<b>ALU</b>\nscalar + <b>256-bit VPU</b>\nint8 / int16 / int32 · 32 int8 MACs/cycle" as eu #00C850
+  rectangle "<b>Hardware threads</b>\n8 per tile · round-robin, deterministic" as thr #00C850
+  rectangle "<b>Resources</b>\nports · timers · channels\nreal-time IO" as res #00C850
+}
+
+rectangle "<b>Flash / LPDDR / SoC RAM</b>\nweights outside the tile" as ext #CCCCCC
+
+model -right-> ait
+ait -right-> tile
+tile -[#333333,dashed]down- ext
+
+opt -[hidden]down- rt
+mem -[hidden]right- eu
+mem -[hidden]down- thr
+eu -[hidden]down- res
+@enduml

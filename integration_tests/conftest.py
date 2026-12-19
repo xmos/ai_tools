@@ -13,7 +13,11 @@ def pytest_addoption(parser):
         "--hw-target",
         default="XK-EVK-XU316",
         choices=("XK-EVK-XU316", "XK-EVK-XU416", "REF-XS3", "REF-VX4"),
-        help="Device target, or REF-XS3/REF-VX4 for Linux TensorFlow Lite",
+        help="Target to test, e.g. --hw-target REF-XS3\n"
+        "XK-EVK-XU316: XS3 device build (default)\n"
+        "XK-EVK-XU416: VX4 device build\n"
+        "REF-XS3: XS3 export options, compared with Linux TensorFlow Lite\n"
+        "REF-VX4: VX4 export options, compared with Linux TensorFlow Lite",
     )
     parser.addoption(
         "--s",

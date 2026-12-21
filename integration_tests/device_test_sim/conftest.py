@@ -10,6 +10,7 @@ FIELDS = (
     "model",
     "hw_target",
     "input_mode",
+    "output_no",
     "status",
     "max_abs_diff",
     "mean_abs_diff",
@@ -17,6 +18,9 @@ FIELDS = (
     "output_elements",
     "rtol",
     "atol",
+    "first_mismatch_index",
+    "first_mismatch_host",
+    "first_mismatch_sim",
     "error",
 )
 results = {}
@@ -60,11 +64,20 @@ def pytest_sessionfinish(session, exitstatus):
     if hasattr(session.config, "workerinput"):
         return
     hw_target = session.config.getoption("hw_target")
+
+    rows = []
+    for test_row in results.values():
+        # key outputs must match the outputs in the test
+        base = {k: v for k, v in test_row.items() if k != "outputs"}
+        # a test that crashed before comparing still gets one row
+        per_output = test_row.get("outputs") or [{}]   
+        rows.extend({**base, **out} for out in per_output)
+    rows.sort(key=lambda r: (r["model"], r.get("input_mode", ""), r.get("output_no", -1)))
     report_path = REPORT_DIR / f"model_errors_{hw_target}.csv"
     with report_path.open("w", newline="") as report_file:
         writer = csv.DictWriter(report_file, fieldnames=FIELDS, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows(sorted(results.values(), key=lambda row: (row["model"], row.get("input_mode", ""))))
+        writer.writerows(rows)
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):

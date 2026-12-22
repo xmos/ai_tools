@@ -78,6 +78,7 @@ def runTestsDeviceXsim(Map options) {
   def test_path = 'integration_tests/device_test_sim/test_device_sim.py'
   def flash_test_path = 'integration_tests/device_test_flash'
   def junit_options = '-o junit_logging=all -o junit_log_passing_tests=true'
+  def sim_tests = '--tier ci'  // every test set in integration_tests/device_test_sim/test_sets.yaml
   setupRepo()
   createVenv(reqFile: 'integration_tests/requirements.txt')
   withVenv {
@@ -85,10 +86,10 @@ def runTestsDeviceXsim(Map options) {
     try {
       withTools(params.TOOLS_VERSION_XS) {
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-          runPytest("${test_path} --hw-target REF-XS3 --junit-prefix=REF-XS3 ${junit_options}")
+          runPytest("${test_path} ${sim_tests} --arch-target XS3A --device-target ref --junit-prefix=REF-XS3 ${junit_options}")
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-          runPytest("${test_path} --hw-target XK-EVK-XU316 --junit-prefix=xsim_xs3a ${junit_options}")
+          runPytest("${test_path} ${sim_tests} --arch-target XS3A --device-target xsim --junit-prefix=xsim_xs3a ${junit_options}")
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
           runPytest("${flash_test_path} --hw-target XK-EVK-XU316 --junit-prefix=flash_xs3a ${junit_options}")
@@ -96,10 +97,10 @@ def runTestsDeviceXsim(Map options) {
       }
       withTools(params.TOOLS_VERSION_VX_XCC) {
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-          runPytest("${test_path} --hw-target REF-VX4 --junit-prefix=REF-VX4 ${junit_options}")
+          runPytest("${test_path} ${sim_tests} --arch-target VX4B --device-target ref --junit-prefix=REF-VX4 ${junit_options}")
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-          runPytest("${test_path} --hw-target XK-EVK-XU416 --junit-prefix=xsim_vx4 ${junit_options}")
+          runPytest("${test_path} ${sim_tests} --arch-target VX4B --device-target xsim --junit-prefix=xsim_vx4 ${junit_options}")
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
           runPytest("${flash_test_path} --hw-target XK-EVK-XU416 --junit-prefix=flash_vx4 ${junit_options}")
@@ -313,7 +314,7 @@ pipeline {
             expression { env.job_type != 'beta_release' && env.job_type != 'official_release' }
           }
 
-          parallel {
+          parallel { // try to make pipeline across build stage and test stage
 
             stage('Linux Test') {
               steps { script {

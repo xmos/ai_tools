@@ -11,6 +11,7 @@ from runner import test_model as run_model
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT_DIR / "integration_tests" / "models"
+# need to be independent of the test script, put it in CI test set, nightly test set, etc.
 HOST_TESTS = (
     ("float32", 1, False, False),
     ("16x8", 5, False, False),

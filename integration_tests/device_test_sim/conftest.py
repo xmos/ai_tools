@@ -1,12 +1,12 @@
 """Organise device_test_sim: command-line options, test case generation, report hooks.
 
-Test cases come from test_sets.yaml (see sim_parser.py); every option below narrows them down.
+Test cases come from test_sets.yaml (see test_parser.py); every option below narrows them down.
 Examples, from the repository root:
-    pytest integration_tests/device_test_sim/test_device_sim.py                      # all ci cases
-    pytest integration_tests/device_test_sim/test_device_sim.py --arch-target XS3A --device-target xsim
-    pytest integration_tests/device_test_sim/test_device_sim.py --input-mode random -k test_conv2d
-    pytest integration_tests/device_test_sim/test_device_sim.py --tier disabled      # run the disabled cases
-    pytest integration_tests/device_test_sim/test_device_sim.py --collect-only -q   # list cases only
+    pytest integration_tests/device_test_sim/test_entrance.py                      # all ci cases
+    pytest integration_tests/device_test_sim/test_entrance.py --arch-target XS3A --device-target xsim
+    pytest integration_tests/device_test_sim/test_entrance.py --input-mode random -k test_conv2d
+    pytest integration_tests/device_test_sim/test_entrance.py --tier disabled      # run the disabled cases
+    pytest integration_tests/device_test_sim/test_entrance.py --collect-only -q   # list cases only
 """
 
 import shutil
@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 
-import sim_parser
-import sim_utilities
+import test_parser
+import test_utilities
 
 HERE = Path(__file__).resolve().parent
 FILTERS = ("arch_target", "device_target", "thread_count", "input_mode")
@@ -29,10 +29,10 @@ def pytest_addoption(parser):
     group.addoption("--test-set", default="All",
                     help="test_set names to run, comma-separated (default: All)")
     group.addoption("--tier", default="ci",
-                    help=f"{', '.join(sim_parser.TIERS)}, comma-separated, or All; each tier is a "
+                    help=f"{', '.join(test_parser.TIERS)}, comma-separated, or All; each tier is a "
                          "separate set of cases (default: ci)")
     for key in FILTERS:
-        allowed = ", ".join(str(v) for v in sim_parser.MATRIX[key])
+        allowed = ", ".join(str(v) for v in test_parser.MATRIX[key])
         group.addoption(f"--{key.replace('_', '-')}", default="All",
                         help=f"{allowed}, comma-separated, or All (default: All)")
     group.addoption("--demo", action="store_true",
@@ -40,16 +40,16 @@ def pytest_addoption(parser):
 
 
 def demo_text(config):
-    """Quick reference printed by --demo. Values come from sim_parser and test_sets.yaml."""
-    test = "pytest integration_tests/device_test_sim/test_device_sim.py"
-    values = {key: ", ".join(str(v) for v in sim_parser.MATRIX[key]) for key in FILTERS}
+    """Quick reference printed by --demo. Values come from test_parser and test_sets.yaml."""
+    test = "pytest integration_tests/device_test_sim/test_entrance.py"
+    values = {key: ", ".join(str(v) for v in test_parser.MATRIX[key]) for key in FILTERS}
     try:
-        cases = sim_parser.load_cases(config.getoption("test_sets_file"))
+        cases = test_parser.load_cases(config.getoption("test_sets_file"))
         sets = {}
         for case in cases:
             sets.setdefault(case.test_set, set()).add(case.tier)
         sets_line = "; ".join(f"{name} ({', '.join(sorted(tiers))})" for name, tiers in sets.items())
-    except sim_parser.TestSetError as error:
+    except test_parser.TestSetError as error:
         sets_line = f"cannot read test_sets.yaml: {error}"
     example = "basic_test_set/8x8/test_avgpool2d/test_avgpool2d_0.tflite-XS3A-xsim-tc5-random"
     return f"""
@@ -68,7 +68,7 @@ device_test_sim quick reference (run from the repository root)
     {test} --arch-target XS3A --device-target xsim --thread-count 5 --input-mode random -k avgpool -s
 
   One exact case, e.g. copied from a Jenkins report
-    pytest "integration_tests/device_test_sim/test_device_sim.py::test_pipeline[{example}]"
+    pytest "integration_tests/device_test_sim/test_entrance.py::test_pipeline[{example}]"
 
   What Jenkins runs for one stage (tier ci, every test set)
     {test} --tier ci --arch-target VX4B --device-target xsim
@@ -86,7 +86,7 @@ Options and values (each takes one value, a comma-separated list, or All; defaul
   --device-target   {values['device_target']}   (board has no runner yet)
   --thread-count    {values['thread_count']}
   --input-mode      {values['input_mode']}
-  --tier            {', '.join(sim_parser.TIERS)}   (default ci)
+  --tier            {', '.join(test_parser.TIERS)}   (default ci)
   --test-set        {sets_line}
 
 Toolchain: xsim cases need the toolchain of their architecture in the shell environment,
@@ -105,14 +105,14 @@ def pytest_cmdline_main(config):
 def selected_cases(config):
     if not hasattr(config, "_device_sim_cases"):
         try:
-            cases = sim_parser.load_cases(config.getoption("test_sets_file"))
-            config._device_sim_cases = sim_parser.select_cases(
+            cases = test_parser.load_cases(config.getoption("test_sets_file"))
+            config._device_sim_cases = test_parser.select_cases(
                 cases,
                 tier=config.getoption("tier"),
                 test_set=config.getoption("test_set"),
                 **{key: config.getoption(key) for key in FILTERS},
             )
-        except sim_parser.TestSetError as error:
+        except test_parser.TestSetError as error:
             raise pytest.UsageError(f"test_sets.yaml: {error}") from None
         if not config._device_sim_cases:
             raise pytest.UsageError("no test case in test_sets.yaml matches the given options")
@@ -167,9 +167,13 @@ def pytest_sessionstart(session):
     results.clear()
     if hasattr(session.config, "workerinput"):
         return
+    # Start every run from scratch: shared builds (test_utilities.prepare_model) are reused only
+    # within one run.
     build_dir = HERE / "build"
     if build_dir.exists():
         shutil.rmtree(build_dir)
+    for shared_bin in (HERE / "bin").glob("shared_*"):
+        shutil.rmtree(shared_bin)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -200,14 +204,14 @@ def pytest_sessionfinish(session, exitstatus):
     # Only the main pytest process writes the combined report.
     if hasattr(session.config, "workerinput") or not results:
         return
-    sim_utilities.write_report(results, report_path(session.config))
+    test_utilities.write_report(results, report_path(session.config))
 
 
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     if not results:
         return
     terminalreporter.write_sep("-", "Model differences")
-    for line in sim_utilities.summary_lines(results):
+    for line in test_utilities.summary_lines(results):
         terminalreporter.write_line(line)
     terminalreporter.write_line(f"Model difference report: {report_path(config)}")
     terminalreporter.write_line(f"Work directories (until next run): {HERE / 'build'}")

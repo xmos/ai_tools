@@ -4,80 +4,38 @@ Knows nothing about test_sets.yaml or pytest parametrization: every function tak
 sim_parser.Case (or plain values) and does one step of the pipeline.
 """
 
+import contextlib
 import csv
 import functools
+import hashlib
 import os
 import subprocess
 import tempfile
+import test_macros
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # Windows: no shared builds, see prepare_model()
+    fcntl = None
 
 import numpy as np
 import yaml
 from xmos_ai_tools import xformer as xf
 from xmos_ai_tools.xinterpreters import TFLMHostInterpreter
 
-cwd = Path(__file__).resolve().parent
 
-# Fixed test settings (not user-configurable).
-INT8_RTOL = 0
-INT8_ATOL = 1
-FLOAT_RTOL = 1e-5
-FLOAT_ATOL = 1e-6
-FLOAT_RTOL_REDUCTION = 1e-4
-FLOAT_ATOL_REDUCTION = 1e-5
-RANDOM_SEED = 42
+# ---------------------------------------------------------------- get macros
+cwd = test_macros.cwd
+RANDOM_SEED = test_macros.RANDOM_SEED
+ERR_THRESHOLD = test_macros.ERR_THRESHOLD
+REDUCTION_OPS = test_macros.REDUCTION_OPS
 
-# Ops whose float result depends on the order of many additions (accumulation), so host and
-# target may round differently. Their float outputs are compared with the *_REDUCTION tolerances.
-# TFLite has no batch-norm op: the converter folds it into CONV_2D / DEPTHWISE_CONV_2D /
-# FULLY_CONNECTED, or leaves it as element-wise MUL + ADD, so it is covered by the ops below.
-REDUCTION_OPS = frozenset({
-    # reduce
-    "MEAN", "SUM", "REDUCE_PROD",
-    # convolution
-    "CONV_2D", "DEPTHWISE_CONV_2D", "TRANSPOSE_CONV", "CONV_3D", "CONV_3D_TRANSPOSE",
-    # matmul, including recurrent cells built on it
-    "FULLY_CONNECTED", "BATCH_MATMUL",
-    "LSTM", "UNIDIRECTIONAL_SEQUENCE_LSTM", "BIDIRECTIONAL_SEQUENCE_LSTM",
-    "RNN", "UNIDIRECTIONAL_SEQUENCE_RNN", "BIDIRECTIONAL_SEQUENCE_RNN", "SVDF",
-})
+ARCH_BOARD = test_macros.ARCH_BOARD
+ARCH_XFORMER_OPTIONS = test_macros.ARCH_XFORMER_OPTIONS
+ARCH_COMPILER_FLAGS = test_macros.ARCH_COMPILER_FLAGS
 
-# Per-architecture build settings.
-ARCH_BOARD = {
-    "XS3A": "XK-EVK-XU316",
-    "VX4B": "XK-EVK-XU416",
-}
-ARCH_XFORMER_OPTIONS = {
-    "XS3A": [],
-    "VX4B": [("xcore-target-arch", "VX4B")],
-}
-ARCH_COMPILER_FLAGS = {
-    "XS3A": "-O3;-mcmodel=large",
-    "VX4B": "-O3",
-}
-
-REPORT_FIELDS = (
-    "test_set",
-    "model",
-    "arch_target",
-    "device_target",
-    "thread_count",
-    "input_mode",
-    "output_no",
-    "status",
-    "max_abs_diff",
-    "mean_abs_diff",
-    "values_outside_tolerance",
-    "output_elements",
-    "rtol",
-    "atol",
-    "first_mismatch_index",
-    "first_mismatch_host",
-    "first_mismatch_sim",
-    "error",
-)
-
-
+REPORT_FIELDS = test_macros.REPORT_FIELDS
 # ---------------------------------------------------------------- compile
 
 
@@ -213,7 +171,6 @@ def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_mod
 
 # ---------------------------------------------------------------- run
 
-
 def run_model_host(model_path, input_files, output_files):
     """xformer output on the host TFLM interpreter:
     XC_* custom ops -> lib_nn portable C; unconverted built-ins -> TFLM reference kernels."""
@@ -284,31 +241,90 @@ def run_model_xsim(model_binary_path, work_dir):
 def set_error_thresholds(dtype, has_reduction_op):
     if np.issubdtype(dtype, np.floating):
         if has_reduction_op:
-            return FLOAT_RTOL_REDUCTION, FLOAT_ATOL_REDUCTION
-        return FLOAT_RTOL, FLOAT_ATOL
-    return INT8_RTOL, INT8_ATOL
+            return ERR_THRESHOLD["FLOAT_RTOL_REDUCTION"], ERR_THRESHOLD["FLOAT_ATOL_REDUCTION"]
+        return ERR_THRESHOLD["FLOAT_RTOL"], ERR_THRESHOLD["FLOAT_ATOL"]
+    return ERR_THRESHOLD["INT8_RTOL"], ERR_THRESHOLD["INT8_ATOL"]
 
 
 # ---------------------------------------------------------------- pipeline
 
 
+def build_key(case):
+    """Name of the shared build of a case: everything that changes the exported model or the
+    device binary (not the input mode, which only changes the input files)."""
+    parts = (
+        str(case.model),
+        case.arch_target,
+        ARCH_BOARD[case.arch_target],
+        ARCH_COMPILER_FLAGS[case.arch_target],
+        repr(get_compile_options(case)),  # thread count, arch, per-model sidecar options
+    )
+    return "shared_" + hashlib.sha1("\0".join(parts).encode()).hexdigest()[:12]
+
+
+@contextlib.contextmanager
+def exclusive_lock(lock_path):
+    """Hold an exclusive lock on lock_path: one process (pytest-xdist worker) at a time."""
+    with open(lock_path, "w") as lock_file:
+        fcntl.flock(lock_file, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file, fcntl.LOCK_UN)
+
+
+def export_and_build(case, model_dir, cfg_name):
+    """Export the model into model_dir and, for xsim, build the device binary, skipping any step
+    already done there. A step's marker file is written only after the step succeeds, so a
+    failed or interrupted step is redone by the next case. Returns (exported_model, binary)."""
+    exported_model = model_dir / "model.tflite"
+    export_done = model_dir / "export.done"
+    if export_done.exists():
+        print(f"Reusing exported model: {exported_model}")
+    else:
+        convert_model(case, exported_model)
+        export_done.touch()
+
+    if case.device_target != "xsim":
+        return exported_model, None
+    model_binary_path = cwd / "bin" / cfg_name / f"test_sim_{cfg_name}.xe"
+    build_done = model_dir / "build.done"
+    if build_done.exists():
+        print(f"Reusing device binary: {model_binary_path}")
+    else:
+        model_binary_path = compile_model_device(str(exported_model) + ".cpp", cfg_name, case.arch_target)
+        build_done.touch()
+    return exported_model, model_binary_path
+
+
+def prepare_model(case, work_dir):
+    """Exported model and device binary for a case.
+
+    Cases that differ only in input mode share one export and one build in build/<build_key>/,
+    made by whichever pytest-xdist worker gets there first while the others wait on its lock.
+    Without fcntl (Windows) each case exports and builds in its own work_dir, as before.
+    """
+    if fcntl is None:
+        return export_and_build(case, work_dir, work_dir.name)
+    cfg_name = build_key(case)
+    model_dir = cwd / "build" / cfg_name
+    model_dir.mkdir(exist_ok=True)
+    print(f"Shared build directory: {model_dir}")
+    with exclusive_lock(model_dir.with_suffix(".lock")):
+        return export_and_build(case, model_dir, cfg_name)
+
+
 def model_driver(case):
     """Export, build and run one case. Returns [(host_outputs, target_outputs), ...] per output."""
+    if case.device_target not in ("ref", "xsim"):
+        raise NotImplementedError(f"device_target {case.device_target!r} has no runner yet")
     build_dir = cwd / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
     work_dir = Path(tempfile.mkdtemp(prefix="device_sim_", dir=build_dir))
-    cfg_name = work_dir.name
-    exported_model = work_dir / "model.tflite"
     print(f"Case: {case.id}")
     print(f"Work directory: {work_dir}")
 
-    convert_model(case, exported_model)
-
-    model_binary_path = None
-    if case.device_target == "xsim":
-        model_binary_path = compile_model_device(str(exported_model) + ".cpp", cfg_name, case.arch_target)
-    elif case.device_target != "ref":
-        raise NotImplementedError(f"device_target {case.device_target!r} has no runner yet")
+    exported_model, model_binary_path = prepare_model(case, work_dir)
 
     input_files, host_output_files, target_output_files, reduction = prepare_inputs_outputs(
         exported_model, work_dir, case.input_mode, source_model=case.model)

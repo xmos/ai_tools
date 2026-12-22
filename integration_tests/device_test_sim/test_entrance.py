@@ -13,7 +13,7 @@ Run from the repository root, e.g.:
 See conftest.py for all options.
 """
 
-from sim_utilities import compare_outputs, model_driver
+from test_utilities import compare_outputs, model_driver
 
 
 def test_pipeline(case, request):

@@ -333,7 +333,6 @@ def test_model(
         #   - XC_* custom ops -> lib_nn xcore implementations (VPU asm)
         #   - built-in ops xformer left unconverted -> TFLM's own kernels (built for xcore)
         xf_runner = XFDeviceRuntime(model_content, opt_dict["tc"])
-        xf_runner = XFDeviceRuntime(model_content, opt_dict["tc"])
     else:
         # Convert the model with xformer, then run it on the host with TFLMHostInterpreter(ignore generated model.tflite.cpp/.h)
         # Backend (TensorFlow Lite Micro, in-process; no xsim, no device):

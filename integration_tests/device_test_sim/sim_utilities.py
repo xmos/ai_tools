@@ -52,8 +52,8 @@ ARCH_XFORMER_OPTIONS = {
     "VX4B": [("xcore-target-arch", "VX4B")],
 }
 ARCH_COMPILER_FLAGS = {
-    "XS3A": "-O3;-g;-mcmodel=large",
-    "VX4B": "-O3;-g",
+    "XS3A": "-O3;-mcmodel=large",
+    "VX4B": "-O3",
 }
 
 REPORT_FIELDS = (

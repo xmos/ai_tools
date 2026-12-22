@@ -189,7 +189,7 @@ pipeline {
 
   stages { stage('On PR') {
       when { anyOf { branch pattern: 'PR-.*', comparator: 'REGEXP'; expression { env.job_type == 'beta_release' || env.job_type == 'official_release' } } }
-      agent { label 'linux && x86_64 && !noAVX2' }
+      agent { label 'gigabuilder' }
       stages {
 
         stage('Build device runtime') {
@@ -232,7 +232,7 @@ pipeline {
             } // stage('Build linux runtime')
 
             stage('Build Windows runtime') {
-              agent { label 'windows10 && ai' }
+              agent { label 'windows10' }
               steps {
                 withVS() {
                   setupRepo()
@@ -258,7 +258,7 @@ pipeline {
             } // stage('Build Windows runtime')
 
             stage('Build Mac runtime') {
-              agent { label 'sw-uni-mac0'}
+              agent { label 'mac-arm64'}
               steps {
                 setupRepo()
                 unstashDeviceRuntime()

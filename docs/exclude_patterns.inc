@@ -28,5 +28,6 @@ docs/rst/arena_sharing.rst
 .doc_venv
 .get_tools
 *.venv*
+venv
 .pytest_cache
 .vscode

@@ -40,9 +40,11 @@ tf --> opt : MLIR module of tfl.* ops
 
 == 1 · Prepare ==
 opt -> ps : LCE ops, check inputs / outputs,\nfix dynamic batch size
-opt --xcore-run-memory-analysis
-  opt --> py : print suggested --xcore-op-split-* flags and stop
-end
+note over py, opt
+  Separate CLI run, not through xf.convert(), which always passes -o:
+  <b>xcore-opt ~--xcore-run-memory-analysis in.tflite</b>  (no -o, no other options)
+  stops here and prints the memory plan and suggested ~--xcore-op-split-* flags
+end note
 
 == 2 · Clean up at TFL level ==
 opt -> ps : transposes, AvgPool / FC into Conv2D,\n[OpSplit], [Paging], TFL patterns

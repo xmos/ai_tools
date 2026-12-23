@@ -455,15 +455,15 @@ struct FoldDequantQuantPairPattern
     if (!quantOp)
       return failure();
 
-    // Get quantOp output type
-    RankedTensorType outputType =
-        quantOp.getResult().getType().dyn_cast<RankedTensorType>();
-
-    auto newQuantOp = rewriter.create<TFL::QuantizeOp>(
-        dequantOp.getLoc(), outputType, dequantOp.getInput(), 
-        TypeAttr::get(outputType));
-
-    rewriter.replaceOp(quantOp, newQuantOp.getResult());
+    Value input = dequantOp.getInput();
+    Type outputType = quantOp.getResult().getType();
+    if (input.getType() == outputType) {
+      rewriter.replaceOp(quantOp, input);
+    } else {
+      auto newQuantOp = rewriter.create<TFL::QuantizeOp>(
+          dequantOp.getLoc(), outputType, input, TypeAttr::get(outputType));
+      rewriter.replaceOp(quantOp, newQuantOp.getResult());
+    }
 
     // Remove the dequant ops
     rewriter.eraseOp(dequantOp);

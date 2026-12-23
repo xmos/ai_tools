@@ -21,13 +21,13 @@ title ai_tools Jenkins pipeline (develop)
 start
 note right
   Runs on <b>PRs</b> and on <b>beta / official release</b> jobs.
-  Tools: XTC <b>15.3.1</b> (XS3), <b>slipgate</b> (VX4, xcc).
+  Tools: XTC <b>15.3.1</b> (XS3), XTC <b>16.0.0</b> (VX4).
 end note
 
 #A8D5FF:<b>Build device runtime</b>  (Linux)
 version check, then lib_tflite_micro:
 make build_vx4 · build_xs3 · build_install · build;
-note right: stash <b>release_archive.zip</b>
+note right: stash <b>device_runtime</b>\n(runtime/include + runtime/lib)
 
 fork
   #2B9CFF:<b>Build Linux runtime</b>

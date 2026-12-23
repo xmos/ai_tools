@@ -22,13 +22,16 @@ MByte/s.
 For each application program
 ----------------------------
 
-#. Create a directory ``my_models/app_model_flash_single_core`` inside the working directory
+#. Create a directory ``my_models/app_model_flash_single_core`` inside your
+   clone of the ``ai_tools`` repository. The build below finds the
+   ``ai_tools`` CMake module relative to this location, so keep it two
+   levels below the repository root.
  
 #. Copy your ``source_model.tflite`` file to this directory
  
 #. Run the graph-transformer::
  
-     xcore-opt source_model.tflite -o model.tflite --xcore-flash-image-file model.params
+     xcore-opt source_model.tflite -o model.tflite --xcore-weights-file model.params
  
    This creates four files:
    
@@ -57,21 +60,58 @@ For each application program
  
      xflash --data xcore_flash_binary.out --target XCORE-AI-EXPLORER
  
-   Replace the target with the board that yyou use.
+   Replace the target with the board that you use.
  
-#. Next create a src directory with the following main.cpp file inside it:
- 
+#. Create a src directory and copy ``image.h`` and ``image2.h`` from
+   ``examples/app_flash_single_model/src`` into it. These hold the sample
+   input images that ``main.cpp`` feeds to the model; they are sized for a
+   96x96x3 input, so replace them with your own data if your model's input
+   differs. Then create ``main.cpp`` there with the following contents:
+
    .. literalinclude:: ../../examples/app_flash_single_model/src/main.cpp
  
 #. Move the output files ``model.tflite.cpp`` and ``model.tflite.h`` into
    the src directory.
  
-#. Create a ``CMakeLists.txt`` with the following lines:
+#. Create a ``CMakeLists.txt`` in ``app_model_flash_single_core`` with the
+   following lines:
  
-   .. literalinclude:: ../../examples/app_flash_single_model/CMakeLists.txt
-      :language: cmake
+   .. code-block:: cmake
+
+     cmake_minimum_required(VERSION 3.21)
+     include($ENV{XMOS_CMAKE_PATH}/xcommon.cmake)
+     project(app_model_flash_single_core)
+
+     set(APP_HW_TARGET XK-EVK-XU316)
+     set(XMOS_SANDBOX_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
+     set(APP_XSCOPE_SRCS src/config.xscope)
+
+     set(APP_INCLUDES src)
+     set(APP_CXX_SRCS
+       src/main.cpp
+       src/model.tflite.cpp
+     )
+
+     list(APPEND APP_COMPILER_FLAGS
+       -O3
+       -g
+       -Wall
+       -fxscope
+       -report
+       -mcmodel=large
+       -Wno-xcore-fptrgroup
+       -lquadflash
+     )
+
+     set(APP_DEPENDENT_MODULES "ai_tools")
+     XMOS_REGISTER_APP()
+
+   This builds for XS3 (XK-EVK-XU316). For VX4 (XK-EVK-XU416), see
+   ``examples/app_flash_single_model/CMakeLists.txt`` for the target and
+   compiler flags to use, and pass ``--xcore-target-arch=VX4B`` to
+   ``xcore-opt``.
  
-#. Create a file ``config.xscope`` with the following lines:
+#. Create a file ``config.xscope`` in the src directory with the following lines:
  
    .. literalinclude:: ../../examples/app_flash_single_model/src/config.xscope
       :language: xml
@@ -87,7 +127,7 @@ For each application program
  
 #. Plug an explorer board into your computer and run::
  
-     xrun --xscope bin/app_flash_single_model.xe
+     xrun --xscope bin/app_model_flash_single_core.xe
  
 #. This should run the network
 
@@ -97,8 +137,8 @@ Programs with more than one model
 If you have multiple Neural Networks, each of which wants to use flash,
 then the first thing to do is to transform each in turn::
 
-    xcore-opt source_model1.tflite -o model1.tflite --xcore-flash-image-file model1.params
-    xcore-opt source_model2.tflite -o model2.tflite --xcore-flash-image-file model2.params
+    xcore-opt source_model1.tflite -o model1.tflite --xcore-weights-file model1.params
+    xcore-opt source_model2.tflite -o model2.tflite --xcore-weights-file model2.params
 
 This creates eight files
 
@@ -121,7 +161,7 @@ The parameter files have to be assembled together into a single flash image
     xf.generate_flash(
         output_file="xcore_flash_binary.out",
         model_files=["model1.tflite", "model2.tflite"],
-        param_files=["1.params", "2.params"]
+        param_files=["model1.params", "model2.params"]
     )
 
 We need a slightly different main.cpp:
@@ -130,5 +170,8 @@ We need a slightly different main.cpp:
 
 * Move the output files ``model1.tflite.cpp``, ``model1.tflite.h``,
   ``model2.tflite.cpp`` and ``model2.tflite.h`` into the src directory.
+
+* Copy ``image.h`` and ``image2.h`` from ``examples/app_flash_two_models/src``
+  into the src directory; ``main.cpp`` includes them as sample inputs.
 
 Build and execute the binary

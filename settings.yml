@@ -7,6 +7,15 @@ version: 1.0.0
 documentation:
   doc_dirname: docs
   exclude_patterns_path: docs/exclude_patterns.inc
+  # rst prolog: page break before every chapter in the PDF
+  substitutions_path: docs/rst_prolog.inc
+  # Hide the empty "[ ]:" prompt nbsphinx puts before unexecuted notebook cells
+  extra_sphinx_opts:
+    - "-D"
+    - "nbsphinx_input_prompt=%.0s"
+    # Rename the PDF contents heading (xmosdoc prints "IN THIS DOCUMENT")
+    - "-D"
+    - 'latex_elements.contentsname=\usepackage{etoolbox}\patchcmd{\inthisdocumenttwo}{IN THIS DOCUMENT}{TABLE OF CONTENTS}{}{\PackageWarningNoLine{ai_tools}{Could not rename the contents heading}}'
   root_doc: docs/rst/index.rst
   latex_toc_depth: 1
   cognidox_part_number: XM-015210-UG

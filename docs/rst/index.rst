@@ -1,6 +1,15 @@
 AI tools User Guide
 ###################
 
+.. PDF only: the root title is not printed in the PDF, so give the
+.. introduction its own unnumbered heading and contents entry.
+
+.. raw:: latex
+
+   \section*{Introduction}
+   \phantomsection
+   \addcontentsline{toc}{section}{Introduction}
+
 This document gives an introduction how to use the XMOS ai-tools and how to
 deploy trained models on XCORE.AI. XCORE.AI is a multi-threaded
 micro-controller by XMOS, capable of real-time IO, DSP, and fast execution
@@ -38,11 +47,21 @@ wish to do so.
     build-from-source.rst
     faq.rst
 
-Copyright & Disclaimer
-======================
+.. The PDF already ends with the XMOS copyright and disclaimer page.
 
-|XMOS copyright|
+.. only:: html
 
-|XMOS disclaimer|
+   Copyright & Disclaimer
+   ======================
 
-|XMOS trademarks|
+   |XMOS copyright|
+
+   |XMOS disclaimer|
+
+   |XMOS trademarks|
+
+.. Set the PDF's closing copyright page at the normal text width.
+
+.. raw:: latex
+
+   \renewenvironment{fullwidth}{}{}

@@ -1,7 +1,7 @@
 @startuml wheel_build
 ' How the xmos-ai-tools wheel is made: three builds drop their outputs
 ' into python/, then setup.py packs python/ into one wheel.
-' Traced in: ai_tools/Jenkinsfile (createDeviceZip, extractDeviceZipAndHeaders,
+' Traced in: ai_tools/Jenkinsfile (buildDeviceRuntime, unstashDeviceRuntime,
 '   buildXinterpreterAndHostLib, buildXformer, buildPyWheel),
 '   python/setup.py, python/xmos_ai_tools/xinterpreters/CMakeLists.txt
 ' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, output #00C850.
@@ -38,7 +38,7 @@ rectangle "$box('1 · device libs', 'make build_vx4 · build_xs3 · build_instal
 rectangle "$box('2 · host libs', 'cmake -B build; cmake ~--build build ~--target install\nhost C++ compiler', 'python/xmos_ai_tools/xinterpreters/')" as b2 $c_tlm
 rectangle "$box('3 · compiler', 'bazel build //:xcore-opt', 'xformer/')" as b3 $c_ai
 
-rectangle "$box('runtime/', 'libxtflitemicro_{xs3a,vx4b}.a + headers\n(unzipped from release_archive.zip)\nlibhost_xtflitemicro.a', 'python/xmos_ai_tools/runtime/')" as d1 $c_dir
+rectangle "$box('runtime/', 'libxtflitemicro_{xs3a,vx4b}.a + headers\n(make build_install, passed on in the device_runtime stash)\nlibhost_xtflitemicro.a', 'python/xmos_ai_tools/runtime/')" as d1 $c_dir
 rectangle "$box('xinterpreters/libs/', 'xtflm_python .so / .dylib / .dll', 'python/xmos_ai_tools/xinterpreters/libs/<os>/')" as d2 $c_dir
 rectangle "$box('bazel-bin/', 'xcore-opt', 'xformer/bazel-bin/')" as d3 $c_dir
 

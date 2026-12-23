@@ -22,6 +22,20 @@ func.func @fold_mul_quant(%arg0: tensor<?x45x80x16xf32>) -> (tensor<?x45x80x16x!
   // CHECK-NEXT: return [[MUL_RESULT]] :
   // CHECK-NEXT: }
   %0 = arith.constant dense<4.0> : tensor<f32>
+  %1 = "tfl.mul"(%0, %arg0) {fused_activation_function = "NONE"} : (tensor<f32>, tensor<?x45x80x16xf32>) -> tensor<?x45x80x16xf32>
+  %2 = "tfl.quantize"(%1) {qtype = tensor<?x45x80x16x!quant.uniform<i8:f32, 0.5:-64>>} : (tensor<?x45x80x16xf32>) -> tensor<?x45x80x16x!quant.uniform<i8:f32, 0.5:-64>>
+  %3 = "quant.scast"(%2) : (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.5:-64>>) -> tensor<?x45x80x16xi8>
+  %4 = "quant.scast"(%3) : (tensor<?x45x80x16xi8>) -> tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-64>>
+  return %4 : tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-64>>
+}
+
+// CHECK-LABEL: fold_mul_quant_lhs_const
+func.func @fold_mul_quant_lhs_const(%arg0: tensor<?x45x80x16xf32>) -> (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-64>>) {
+  // CHECK-NEXT: [[MUL_RESULT:%[0-9]+]] = "tfl.quantize"(%arg0)
+  // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 1.250000e-01:-64>>
+  // CHECK-NEXT: return [[MUL_RESULT]] :
+  // CHECK-NEXT: }
+  %0 = arith.constant dense<4.0> : tensor<f32>
   %1 = "tfl.mul"(%arg0, %0) {fused_activation_function = "NONE"} : (tensor<?x45x80x16xf32>, tensor<f32>) -> tensor<?x45x80x16xf32>
   %2 = "tfl.quantize"(%1) {qtype = tensor<?x45x80x16x!quant.uniform<i8:f32, 0.5:-64>>} : (tensor<?x45x80x16xf32>) -> tensor<?x45x80x16x!quant.uniform<i8:f32, 0.5:-64>>
   %3 = "quant.scast"(%2) : (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.5:-64>>) -> tensor<?x45x80x16xi8>

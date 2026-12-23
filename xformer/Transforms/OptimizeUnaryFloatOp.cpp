@@ -265,8 +265,24 @@ struct FoldMulQuantOpPattern
 
   LogicalResult matchAndRewrite(TFL::MulOp mulOp,
                                 PatternRewriter &rewriter) const override {
+    bool lhsIsFloatTensor = mulOp.getLhs().getType().isa<RankedTensorType>() &&
+                            mulOp.getLhs().getType().cast<RankedTensorType>().getElementType().isF32();
+    bool rhsIsFloatTensor = mulOp.getRhs().getType().isa<RankedTensorType>() &&
+                            mulOp.getRhs().getType().cast<RankedTensorType>().getElementType().isF32();
+    bool lhsIsRank0Const = mulOp.getLhs().getDefiningOp() && 
+                           (dyn_cast<TFL::ConstOp>(mulOp.getLhs().getDefiningOp()) ||
+                            dyn_cast<arith::ConstantOp>(mulOp.getLhs().getDefiningOp()));
+    bool rhsIsRank0Const = mulOp.getRhs().getDefiningOp() && 
+                           (dyn_cast<TFL::ConstOp>(mulOp.getRhs().getDefiningOp()) ||
+                            dyn_cast<arith::ConstantOp>(mulOp.getRhs().getDefiningOp()));
+
+    if (!(lhsIsFloatTensor && rhsIsRank0Const) && !(rhsIsFloatTensor && lhsIsRank0Const))
+      return failure();
+
+    auto lhs = lhsIsFloatTensor ? mulOp.getLhs() : mulOp.getRhs();
+    auto rhs = lhsIsFloatTensor ? mulOp.getRhs() : mulOp.getLhs();
+
     // Ensure the MulOp has float input tensor
-    auto lhs = mulOp.getLhs();
     auto lhsType = lhs.getType().dyn_cast<RankedTensorType>();
     if (!lhsType || !lhsType.getElementType().isF32())
       return failure();
@@ -281,7 +297,6 @@ struct FoldMulQuantOpPattern
     if (!quantOp)
       return failure();
 
-    auto rhs = mulOp.getRhs();
     auto rhsDefOp = rhs.getDefiningOp();
     if (!rhsDefOp) return failure();
     float multiplier = 0.0f;

@@ -1,0 +1,64 @@
+@startuml how_ai_tools
+' How a user gets a model onto xcore: PyTorch or TensorFlow -> int8 .tflite ->
+' xmos-ai-tools -> xcore app. One swimlane per tool.
+' Sources: docs/notebooks (keras_to_xcore, pytorch_to_tflite/*), examples/*/export.py,
+' examples/app_no_flash/src/main.cpp and README.rst.
+!include logos.iuml
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ActivityBorderColor #333333
+skinparam ActivityFontColor #111111
+skinparam ActivityDiamondBackgroundColor #FFFFFF
+skinparam ActivityDiamondBorderColor #333333
+skinparam SwimlaneBorderColor #999999
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+
+|#F7F7F7|1 · Your ML framework|
+start
+if (trained in?) then (PyTorch)
+  #CCCCCC:<$pytorch> train in PyTorch (float32);
+  #CCCCCC:torch.onnx.export → model.onnx;
+  #CCCCCC:<$onnx> onnx2tf → Keras model;
+else (TensorFlow)
+  #CCCCCC:<$tensorflow> train in TensorFlow / Keras (float32);
+endif
+#CCCCCC:TFLiteConverter, full int8
+(representative dataset);
+note right
+  converter.optimizations = [tf.lite.Optimize.DEFAULT]
+  converter.representative_dataset = ...
+  converter.target_spec.supported_ops = [TFLITE_BUILTINS_INT8]
+  converter.inference_input_type = tf.int8
+end note
+
+|#F7F7F7|2 · xmos-ai-tools (Python)|
+#2B9CFF:xf.convert(model.tflite, src/model.tflite, params);
+note right
+  params, optional:
+  xcore-thread-count: threads per tile
+  xcore-weights-file: weights to flash (.params)
+  output: model.tflite + .cpp / .h
+end note
+#2B9CFF:check on your PC: TFLMHostInterpreter
+vs tf.lite.Interpreter, same input;
+if (weights in flash?) then (yes)
+  #2B9CFF:xf.generate_flash → flash image;
+else (no)
+endif
+
+|#F7F7F7|3 · Your xcore app|
+#00C850:CMakeLists.txt:
+APP_DEPENDENT_MODULES "ai_tools";
+#00C850:main.cpp: model_init → model_input_ptr
+→ model_invoke → model_output_ptr;
+#00C850:cmake -B build · xmake -C build;
+#00C850:xrun app.xe
+(xflash --data first if weights in flash);
+stop
+@enduml

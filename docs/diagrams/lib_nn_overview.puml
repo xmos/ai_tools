@@ -1,0 +1,99 @@
+@startuml lib_nn_overview
+' What is in lib_nn, split by when each part is used:
+' compile time (xcore-opt on the PC) vs run time (xcore kernels on the device).
+' Sections follow lib_nn's own docs (doc/rst/lib_nn.rst, "Library Structure").
+' Callers traced in xformer/Transforms/*.cpp (Geometry, Quantizer,
+' reorder_kernel_weights, *_blob) and lib_tflite_micro xcore_*.cc
+' (nn::execute, layers; no geometry or quantizer calls at run time).
+' Style follows what_ai_tools.puml (sw_lovo XMOS blue/green, flat).
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 30
+skinparam ranksep 40
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam defaultTextAlignment left
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.5
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 12
+skinparam rectangle {
+  BorderColor #333333
+  RoundCorner 18
+  FontColor #111111
+}
+skinparam artifact {
+  BorderColor #333333
+  BackgroundColor #FFFFFF
+}
+
+rectangle "<b>1. COMPILE TIME</b>  on your PC" as ct #FFFFFF {
+  rectangle "<b>xcore-opt</b>\nxformer passes\n<size:11><i>xformer/Transforms/ConvPatterns*.cpp, Replace*.cpp</i></size>" as xf #2B9CFF
+  rectangle "<b>lib_nn</b>  reference C build  <size:11><i>NN_USE_REF</i></size>" as nn_ct #EEEEEE {
+    rectangle geom #00C850 [
+<b>Geometry</b>
+<i>Shapes and windows.</i>
+----
+<b>ImageGeometry</b>  rows, cols, channels
+<b>WindowGeometry</b>  window, stride, dilation
+<b>ImageRegion</b>  the part one thread computes
+]
+    rectangle prep #00C850 [
+<b>Parameter preparation</b>
+<i>Scales, biases, weights to kernel-ready data.</i>
+----
+<b>weight reordering</b>  reorder_kernel_weights()
+<b>output params</b>  OutputTransformFn*::Quantizer
+<b>blobs</b>  *_int16_tensor_blob(), mul_boggle() ...
+]
+  }
+}
+
+artifact "<b>model.tflite</b>\nXC_* ops with reordered weights,\nprepared params and per-thread regions" as model
+
+rectangle "<b>2. RUN TIME</b>  on the device" as rt #FFFFFF {
+  rectangle "<b>xcore kernels</b>\nXC_* custom ops in lib_tflite_micro\n<size:11><i>src/tflite-xcore-kernels/xcore_*.cc</i></size>" as xk #A8D5FF
+  rectangle "<b>lib_nn</b>  VPU assembly build  <size:11><i>src/asm/*.S, xs3a / vx4</i></size>" as nn_rt #EEEEEE {
+    rectangle comp #00C850 [
+<b>Kernel composition</b>
+<i>Conv, depthwise, maxpool.</i>
+----
+<b>nn::execute()</b>  loop pixels and channel groups
+<b>MemCpyFn</b>  get the input window
+<b>AggregateFn</b>  sum of products / max
+<b>OutputTransformFn</b>  scale, bias, round, clip
+]
+    rectangle layers #00C850 [
+<b>Layers</b>
+<i>Whole tensor ops, one call each.</i>
+----
+<b>elementwise</b>  add, mul, int16 add/mul
+<b>activations</b>  lookup8, softmax
+<b>reductions</b>  mean
+<b>layout</b>  expand_8_to_16, pad_3_to_4
+]
+    rectangle vpu #00C850 [
+<b>VPU support</b>
+<i>Helpers for every kernel.</i>
+----
+<b>vpu_mem</b>  memcpy, memmove, memset
+]
+  }
+}
+
+xf -down-> geom : compute
+xf -down-> prep : prepare
+nn_ct -down-> model : written into
+model -down-> xk : loaded at boot
+xk -down-> comp : Conv2D, MaxPool
+xk -down-> layers : add, mul, lookup ...
+
+note bottom of nn_rt
+  The host interpreter runs the same xcore kernels
+  with the <b>reference C</b> build instead (NN_USE_REF).
+end note
+
+geom -[hidden]right- prep
+comp -[hidden]right- layers
+layers -[hidden]right- vpu
+@enduml

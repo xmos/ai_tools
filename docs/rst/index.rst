@@ -1,6 +1,15 @@
 AI tools User Guide
 ###################
 
+.. PDF only: the root title is not printed in the PDF, so give the
+.. introduction its own unnumbered heading and contents entry.
+
+.. raw:: latex
+
+   \section*{Introduction}
+   \phantomsection
+   \addcontentsline{toc}{section}{Introduction}
+
 This document gives an introduction how to use the XMOS ai-tools and how to
 deploy trained models on XCORE.AI. XCORE.AI is a multi-threaded
 micro-controller by XMOS, capable of real-time IO, DSP, and fast execution
@@ -23,42 +32,36 @@ that are optimised, and how to build the ``xformer`` from source should you
 wish to do so.
 
 
-.. include:: xcore-ai-coding.rst
 
-|newpage|
+.. toctree::
+    :maxdepth: 3
 
-.. include:: prepare.rst
+    xcore-ai-coding.rst
+    prepare.rst
+    flow.rst
+    pytorch.rst
+    flash.rst
+    changelog.rst
+    options.rst
+    operators.rst
+    build-from-source.rst
+    faq.rst
 
-|newpage|
+.. The PDF already ends with the XMOS copyright and disclaimer page.
 
-.. include:: flow.rst
+.. only:: html
 
-|newpage|
+   Copyright & Disclaimer
+   ======================
 
-.. include:: pytorch.rst
+   |XMOS copyright|
 
-|newpage|
+   |XMOS disclaimer|
 
-.. include:: flash.rst
+   |XMOS trademarks|
 
-|newpage|
+.. Set the PDF's closing copyright page at the normal text width.
 
-.. include:: changelog.rst
+.. raw:: latex
 
-|appendices|
-
-|newpage|
-
-.. include:: options.rst
-
-|newpage|
-
-.. include:: operators.rst
-
-|newpage|
-
-.. include:: build-from-source.rst
-
-|newpage|
-
-.. include:: faq.rst
+   \renewenvironment{fullwidth}{}{}

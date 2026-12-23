@@ -1,0 +1,82 @@
+@startuml lib_nn_conv2d_sequence
+' One int8 Conv2D (padded, dense) going through lib_nn: what happens when,
+' and who calls whom. Traced in:
+'   xformer/Transforms/ConvPatternsTFL.cpp, TranslateToCustomOp.cpp
+'   lib_tflite_micro/src/tflite-xcore-kernels/xcore_conv2d_v2.cc (Init, Eval)
+'   lib_nn/src/cpp/Filter2D.cpp (nn::execute), MemCpyFn.cpp,
+'   AggregateFn.cpp, OutputTransformFn.cpp
+' Colours: ai_tools #2B9CFF, lib_tflite_micro #A8D5FF, lib_nn #00C850.
+
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam defaultFontSize 13
+skinparam ArrowColor #333333
+skinparam ArrowThickness 1.2
+skinparam SequenceLifeLineBorderColor #999999
+skinparam SequenceGroupBorderColor #999999
+skinparam SequenceGroupHeaderFontStyle bold
+skinparam SequenceDividerBackgroundColor #EEEEEE
+skinparam SequenceDividerBorderColor #999999
+skinparam SequenceDividerFontStyle bold
+skinparam ParticipantBorderColor #333333
+skinparam ParticipantFontColor #111111
+skinparam ParticipantPadding 12
+skinparam NoteBackgroundColor #FFFFFF
+skinparam NoteBorderColor #999999
+skinparam NoteFontSize 12
+skinparam BoxPadding 8
+
+participant "<b>xformer</b>\nai_tools" as xf #2B9CFF
+participant "<b>lib_nn setup</b>\nprep + geometry" as prep #00C850
+participant "<b>XC_conv2d_v2</b>\nlib_tflite_micro" as k #A8D5FF
+participant "<b>nn::execute()</b>\nlib_nn" as ex #00C850
+participant "<b>MemCpyFn</b>\nimtocol_padded" as mc #00C850
+participant "<b>AggregateFn</b>\nmat_mul_generic_int8" as ag #00C850
+participant "<b>OutputTransformFn</b>\notfn_int8" as ot #00C850
+
+== 1 · Compile: xcore-opt on your PC ==
+xf -> prep : ImageGeometry / WindowGeometry\nfrom the TFLite conv
+xf -> prep : MatMulInt8::reorder_kernel_weights()
+prep --> xf : weights in VPU order
+xf -> prep : OutputTransformFnInt8_Group Quantizer
+prep --> xf : multipliers + biases (int16), quant error
+opt quant error > threshold
+  xf -> prep : OutputTransformFnInt8_Channelwise Quantizer
+  prep --> xf : per-channel shifts, multipliers + biases
+  note right of xf : still too big → op stays a\nreference TFLite Conv2D (no lib_nn)
+end
+xf -> xf : split output into one region per thread
+note over xf
+  writes into model.tflite:
+  <b>custom options</b>: kernel type, mp / a / o param blobs,
+     one region per thread
+  <b>tensors</b>: reordered weights, multipliers + biases
+end note
+
+== 2 · Boot: model_init() on the device ==
+k -> k : Init(): read custom options
+k -> k : pick the 3 lib_nn functions for the kernel type\nand store them in <b>conv_params_t</b>
+
+== 3 · Inference: model_invoke() on the device ==
+k -> k : Eval(): one worker per thread,\neach with its own region + scratch
+k -> ex : execute(Y, X, conv_params, region,\nweights, muls_and_biases)
+activate ex
+loop each output pixel (h, w) in this thread's region
+  ex -> mc : copy the padded input window\ninto scratch (once per pixel)
+  loop each group of 16 output channels
+    ex -> ag : window · weights\n(VPU multiply-accumulate)
+    ag --> ex : 16 accumulators in VPURingBuffer
+    ex -> ot : scale, add bias, round, clip
+    ot --> ex : 16 int8 values written to Y
+  end
+end
+ex --> k
+deactivate ex
+
+note over mc, ot
+  Each stage is VPU assembly on the device (src/asm)
+  and reference C on the host (NN_USE_REF).
+  Depthwise copies the window per channel group;
+  MaxPool swaps in maxpool_direct + otfn_int8_maxpool.
+end note
+@enduml

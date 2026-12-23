@@ -4,7 +4,7 @@ Compiling xmos-ai-tools from source
 Requirements:
 -------------
 
-* Install version 15 or later of the `XMOS tools <https://www.xmos.ai/software-tools/>`_ from your preferred location and activate it by sourcing ``SetEnv`` in the installation root.
+* Install version 15 or later of the `XMOS tools <https://www.xmos.com/software-tools/>`_ from your preferred location and activate it by sourcing ``SetEnv`` in the installation root.
 
 * `CMake 3.23 <https://cmake.org/download/>`_ or newer is required for building libraries and test firmware.
 

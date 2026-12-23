@@ -1,7 +1,7 @@
 """Compile, run, compare and report for one device_test_sim test case.
 
 Knows nothing about test_sets.yaml or pytest parametrization: every function takes a
-sim_parser.Case (or plain values) and does one step of the pipeline.
+test_parser.Case (or plain values) and does one step of the pipeline.
 """
 
 import contextlib

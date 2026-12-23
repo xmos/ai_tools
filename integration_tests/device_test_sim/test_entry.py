@@ -4,12 +4,12 @@ Each case exports the model with xformer, runs the result on the host (TFLM) and
   ref  - the original model on TFLite reference kernels, or
   xsim - the device build of the exported model, run in xsim.
 
-  sim_parser.py     reads test_sets.yaml into test cases
-  sim_utilities.py  export, build, run, compare, report
+  test_parser.py    reads test_sets.yaml into test cases
+  test_utilities.py export, build, run, compare, report
   conftest.py       command-line options, parametrization, report hooks
 
 Run from the repository root, e.g.:
-    pytest integration_tests/device_test_sim/test_device_sim.py --arch-target XS3A --device-target xsim
+    pytest integration_tests/device_test_sim/test_entry.py --arch-target XS3A --device-target xsim
 See conftest.py for all options.
 """
 

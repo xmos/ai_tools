@@ -75,7 +75,7 @@ def runTestsDevice(Map options) {
 }
 
 def runTestsDeviceXsim(Map options) {
-  def test_path = 'integration_tests/device_test_sim/test_entrance.py'
+  def test_path = 'integration_tests/device_test_sim/test_entry.py'
   def flash_test_path = 'integration_tests/device_test_flash'
   def junit_options = '-o junit_logging=all -o junit_log_passing_tests=true'
   def sim_tests = '--tier ci'  // every test set in integration_tests/device_test_sim/test_sets.yaml

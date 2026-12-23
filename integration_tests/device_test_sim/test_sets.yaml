@@ -1,4 +1,4 @@
-# Test settings for device_test_sim (consumed by test_device_sim.py).
+# Test settings for device_test_sim (consumed by test_entry.py).
 #
 # Every test case is one combination of:
 #     model x arch_target x device_target x thread_count x input_mode

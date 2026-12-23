@@ -2,11 +2,11 @@
 
 Test cases come from test_sets.yaml (see test_parser.py); every option below narrows them down.
 Examples, from the repository root:
-    pytest integration_tests/device_test_sim/test_entrance.py                      # all ci cases
-    pytest integration_tests/device_test_sim/test_entrance.py --arch-target XS3A --device-target xsim
-    pytest integration_tests/device_test_sim/test_entrance.py --input-mode random -k test_conv2d
-    pytest integration_tests/device_test_sim/test_entrance.py --tier disabled      # run the disabled cases
-    pytest integration_tests/device_test_sim/test_entrance.py --collect-only -q   # list cases only
+    pytest integration_tests/device_test_sim/test_entry.py                      # all ci cases
+    pytest integration_tests/device_test_sim/test_entry.py --arch-target XS3A --device-target xsim
+    pytest integration_tests/device_test_sim/test_entry.py --input-mode random -k test_conv2d
+    pytest integration_tests/device_test_sim/test_entry.py --tier disabled      # run the disabled cases
+    pytest integration_tests/device_test_sim/test_entry.py --collect-only -q   # list cases only
 """
 
 import shutil
@@ -41,7 +41,7 @@ def pytest_addoption(parser):
 
 def demo_text(config):
     """Quick reference printed by --demo. Values come from test_parser and test_sets.yaml."""
-    test = "pytest integration_tests/device_test_sim/test_entrance.py"
+    test = "pytest integration_tests/device_test_sim/test_entry.py"
     values = {key: ", ".join(str(v) for v in test_parser.MATRIX[key]) for key in FILTERS}
     try:
         cases = test_parser.load_cases(config.getoption("test_sets_file"))
@@ -68,7 +68,7 @@ device_test_sim quick reference (run from the repository root)
     {test} --arch-target XS3A --device-target xsim --thread-count 5 --input-mode random -k avgpool -s
 
   One exact case, e.g. copied from a Jenkins report
-    pytest "integration_tests/device_test_sim/test_entrance.py::test_pipeline[{example}]"
+    pytest "integration_tests/device_test_sim/test_entry.py::test_pipeline[{example}]"
 
   What Jenkins runs for one stage (tier ci, every test set)
     {test} --tier ci --arch-target VX4B --device-target xsim

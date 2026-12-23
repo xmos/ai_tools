@@ -654,7 +654,7 @@ int main(int argc, char **argv) {
     // Store target arch
     sharedCfg.target_arch = mlir::xcore::targetArchOption == mlir::xcore::XS3A
                                 ? nn_target_arch_t::TARGET_ARCH_XS3A
-                                : nn_target_arch_t::TARGET_ARCH_VX4A;
+                                : nn_target_arch_t::TARGET_ARCH_VX4B;
     // Store version info
     sharedCfg.lib_nn_major_version = lib_nn::major_version;
     sharedCfg.lib_nn_minor_version = lib_nn::minor_version;

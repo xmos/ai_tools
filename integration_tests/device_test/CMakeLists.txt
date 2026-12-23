@@ -6,7 +6,7 @@ set(XMOS_SANDBOX_DIR ${CMAKE_CURRENT_LIST_DIR}/../../..)
 
 set(APP_HW_TARGET XCORE-AI-EXPLORER)
 set(APP_XSCOPE_SRCS src/config.xscope)
-set(APP_INCLUDES src)
+set(APP_INCLUDES src "${CMAKE_CURRENT_LIST_DIR}/../test_utils/")
 
 list(APPEND APP_COMPILER_FLAGS
   -report

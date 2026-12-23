@@ -135,10 +135,13 @@ Programs with more than one model
 ---------------------------------
 
 If you have multiple Neural Networks, each of which wants to use flash,
-then the first thing to do is to transform each in turn::
+create a new directory ``my_models/app_model_flash_two_models`` next to the
+single-model one, copy both source models into it, and transform each in
+turn. Give each model its own naming prefix, so that their generated C++
+functions (``model1_init()``, ``model2_init()``, ...) do not clash::
 
-    xcore-opt source_model1.tflite -o model1.tflite --xcore-weights-file model1.params
-    xcore-opt source_model2.tflite -o model2.tflite --xcore-weights-file model2.params
+    xcore-opt source_model1.tflite -o model1.tflite --xcore-weights-file model1.params --xcore-naming-prefix model1_
+    xcore-opt source_model2.tflite -o model2.tflite --xcore-weights-file model2.params --xcore-naming-prefix model2_
 
 This creates eight files
 
@@ -174,4 +177,24 @@ We need a slightly different main.cpp:
 * Copy ``image.h`` and ``image2.h`` from ``examples/app_flash_two_models/src``
   into the src directory; ``main.cpp`` includes them as sample inputs.
 
-Build and execute the binary
+* Create ``config.xscope`` in the src directory, as for a single model.
+
+* Create a ``CMakeLists.txt`` like the single-model one, with a new project
+  name and both generated model sources:
+
+  .. code-block:: cmake
+
+    project(app_model_flash_two_models)
+    # ... other lines as for a single model ...
+    set(APP_CXX_SRCS
+      src/main.cpp
+      src/model1.tflite.cpp
+      src/model2.tflite.cpp
+    )
+
+* Build the binary, write the flash image and run it::
+
+    cmake -G "Unix Makefiles" -B build
+    xmake -C build
+    xflash --data xcore_flash_binary.out --target XCORE-AI-EXPLORER
+    xrun --xscope bin/app_model_flash_two_models.xe

@@ -31,8 +31,8 @@ rectangle "<b>xmos-ai-tools</b>\npip install xmos-ai-tools\n<size:11><i>paths: a
    <size:11><color:#1A1A1A><i>xformer/</i></color></size>
 <b>lib_nn</b> (build time): lays out weights for the VPU
    <size:11><color:#1A1A1A><i>third_party/lib_nn/</i></color></size>
-<b>TFLMC</b>: runs TFLM once on the host,
-   writes the result as model.tflite.cpp / .h
+<b>TFLMC</b>: sets up TFLM on the host (AllocateTensors, no inference),
+   writes the kernels and tensor plan as model.tflite.cpp / .h
    <size:11><color:#1A1A1A><i>third_party/lib_tflite_micro/tflite_micro_compiler/</i></color></size>
 <b>Python</b>: xf.convert(), xf.tensor_arena_size()
    <size:11><color:#1A1A1A><i>python/xmos_ai_tools/xformer/</i></color></size>

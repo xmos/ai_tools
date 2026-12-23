@@ -31,7 +31,7 @@ note right: stash <b>device_runtime</b>\n(runtime/include + runtime/lib)
 
 fork
   #2B9CFF:<b>Build Linux runtime</b>
-  unzip device libs, host libs (CMake),
+  unstash device runtime, host libs (CMake),
   xcore-opt (Bazel) + lit tests,
   setup.py bdist_wheel + auditwheel;
 fork again

@@ -258,19 +258,17 @@ struct MoveDequantForwardOverSameInputOpPattern
   }
 };
 
-// Fold Dequant -> Mul (rank0 const) -> Quant into Quant
-struct FoldDequantMulQuantOpPattern
-    : public OpRewritePattern<TFL::DequantizeOp> {
+// Fold float Mul (rank0 const) -> Quant into Quant
+struct FoldMulQuantOpPattern
+    : public OpRewritePattern<TFL::MulOp> {
   using OpRewritePattern::OpRewritePattern;
 
-  LogicalResult matchAndRewrite(TFL::DequantizeOp dequantOp,
+  LogicalResult matchAndRewrite(TFL::MulOp mulOp,
                                 PatternRewriter &rewriter) const override {
-    // Ensure the DequantizeOp has a single use
-    if (!dequantOp->hasOneUse())
-      return failure();
-    // Ensure after DequantizeOp is MulOp
-    TFL::MulOp mulOp = dyn_cast_or_null<TFL::MulOp>(*dequantOp->getUsers().begin());
-    if (!mulOp)
+    // Ensure the MulOp has float input tensor
+    auto lhs = mulOp.getLhs();
+    auto lhsType = lhs.getType().dyn_cast<RankedTensorType>();
+    if (!lhsType || !lhsType.getElementType().isF32())
       return failure();
     // Ensure MulOp didn't fuse with activation function
     if (mulOp.getFusedActivationFunction() != "NONE")
@@ -314,131 +312,26 @@ struct FoldDequantMulQuantOpPattern
 
     // Create a new Quantize operation
     UniformQuantizedType newQuantQType = UniformQuantizedType::get(
-      true, rewriter.getIntegerType(8), rewriter.getF32Type(),
-      multiplier/outputScale, outputZeroPoint, 
-      QuantizedType::getDefaultMinimumForInteger(/*isSigned=*/true, 8),
-      QuantizedType::getDefaultMaximumForInteger(/*isSigned=*/true, 8));
+      true, outputQType.getStorageType(), rewriter.getF32Type(),
+      outputScale/multiplier, outputZeroPoint,
+      outputQType.getStorageTypeMin(),
+      outputQType.getStorageTypeMax());
 
     auto newQuantResultType = RankedTensorType::get(
         outputType.getShape(), newQuantQType);
 
     auto newQuantOp = rewriter.create<TFL::QuantizeOp>(
-        dequantOp.getLoc(), newQuantResultType, dequantOp.getInput(), 
+        mulOp.getLoc(), newQuantResultType, lhs, 
         TypeAttr::get(newQuantResultType));
 
     rewriter.replaceOp(quantOp, newQuantOp.getResult());
 
-    // Remove the original ops
+    // Remove the fused mul ops
     rewriter.eraseOp(mulOp);
-    rewriter.eraseOp(dequantOp);
 
     return success();
   }
 };
-
-LookupOp CreateLookupOp(
-  void (*func)(double&), Location loc,
-  TypedValue<TensorType> input, TypedValue<TensorType> output, PatternRewriter &rewriter) {
-
-  llvm::SmallVector<int8_t, 0> inputVector;
-  inputVector.resize(256);
-
-  // The inputvector has 256 input values in the following order,
-  // 0, 1, 2... -> 127 and
-  // -128, -127, -126... -> -1
-  std::iota(inputVector.begin(), inputVector.begin() + 128, 0);
-  std::iota(inputVector.begin() + 128, inputVector.end(), -128);
-
-  // Get input scale and zero point
-  RankedTensorType inputType = input.getType().dyn_cast<RankedTensorType>();
-  auto inputQType = inputType.getElementType().dyn_cast<quant::UniformQuantizedType>();
-  double inputScale = inputQType.getScale();
-  int64_t inputZeroPoint = inputQType.getZeroPoint();
-
-  // Dequantize the input vector
-  llvm::SmallVector<double, 0> dequantizedInputVector;
-  std::transform(
-    inputVector.begin(), inputVector.end(), std::back_inserter(dequantizedInputVector), 
-    [&](int8_t n) {
-      return static_cast<double>(
-          (static_cast<int32_t>(n) - inputZeroPoint) * inputScale);
-    });
-
-  // Apply func to the dequantized input vector and store the result in a new vector
-  llvm::SmallVector<double, 0> dequantizedOutputVector;
-  std::transform(
-    dequantizedInputVector.begin(), dequantizedInputVector.end(), std::back_inserter(dequantizedOutputVector), 
-    [&](double n) {
-      func(n);
-      return n;
-    });
-
-  double max_element_value = std::numeric_limits<double>::lowest();
-  double min_element_value = std::numeric_limits<double>::max();
-  for (int i = 0; i < dequantizedOutputVector.size(); i++) {
-    double value = dequantizedOutputVector[i];
-    if (!std::isnan(value) && !std::isinf(value)) {
-      if (value > max_element_value) {
-        max_element_value = value;
-      }
-      if (value < min_element_value) {
-        min_element_value = value;
-      }
-    }
-  }
-  // Fix -INF, INF, and NaN values in dequantizedOutputVector
-  for (auto &d : dequantizedOutputVector) {
-    if (std::isnan(d)) {
-      d = 0.0;
-    } else if (std::isinf(d)) {
-      d = (d > 0) ? max_element_value : min_element_value;
-    }
-  }
-
-  // Calculate the output scale and output zero point
-  int64_t outputZeroPoint;
-  double outputScale;
-  calculateOutputScaleAndZeroPoint(
-    max_element_value, min_element_value,
-    QuantizedType::getDefaultMaximumForInteger(/*isSigned=*/true, 8),
-    QuantizedType::getDefaultMinimumForInteger(/*isSigned=*/true, 8),
-    &outputZeroPoint, &outputScale);
-
-  // Quantize to create the result vector
-  llvm::SmallVector<uint8_t, 0> resultVector;
-  std::transform(
-      dequantizedOutputVector.begin(), dequantizedOutputVector.end(),
-      std::back_inserter(resultVector), [&](double n) {
-        int32_t t =
-            static_cast<int32_t>(round(n / outputScale)) + outputZeroPoint;
-        return static_cast<uint8_t>(std::max(
-            {std::min({(int32_t)t, (int32_t)INT8_MAX}), (int32_t)INT8_MIN}));
-      });
-
-  ShapedType lookupTableType = RankedTensorType::get(
-      {256}, rewriter.getIntegerType(8, /*signed=*/false));
-  auto lookupTableAttr =
-      DenseElementsAttr::get<uint8_t>(lookupTableType, resultVector);
-      
-  // create arith constantop for lookup op here
-  auto lookupConstOp = rewriter.create<arith::ConstantOp>(
-    loc, lookupTableAttr);
-
-  // create lookup table op here
-  UniformQuantizedType newResultQType = UniformQuantizedType::get(
-    true, rewriter.getIntegerType(8), rewriter.getF32Type(),
-    outputScale, outputZeroPoint, 
-    QuantizedType::getDefaultMinimumForInteger(/*isSigned=*/true, 8),
-    QuantizedType::getDefaultMaximumForInteger(/*isSigned=*/true, 8));
-
-  auto newResultType = RankedTensorType::get(
-      inputType.getShape(), newResultQType);
-
-  auto newOp = rewriter.create<LookupOp>(
-    loc, newResultType, input, lookupConstOp);
-
-  return newOp;
-}
 
 // Fold Dequant -> Quant into Quant
 struct FoldDequantQuantPairPattern
@@ -480,7 +373,7 @@ void OptimizeUnaryFloatOp::runOnOperation() {
 
   patterns.insert<MoveDequantForwardOverUnaryOpPattern>(ctx);
   patterns.insert<MoveDequantForwardOverSameInputOpPattern>(ctx);
-  patterns.insert<FoldDequantMulQuantOpPattern>(ctx);
+  patterns.insert<FoldMulQuantOpPattern>(ctx);
   patterns.insert<FoldDequantQuantPairPattern>(ctx);
 
   (void)applyPatternsAndFoldGreedily(func, std::move(patterns));

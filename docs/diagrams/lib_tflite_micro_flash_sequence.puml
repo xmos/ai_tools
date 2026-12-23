@@ -41,7 +41,10 @@ xf -> fl : model.params → xcore_flash_binary.out → <b>xflash --data</b>
 note over fl
   <b>offset 0</b>  32-byte training pattern
   <b>offset 32</b>  version word (WEIGHTS_IMAGE_VERSION)
-  <b>offset 36</b>  one header per model, then the params
+  <b>offset 36</b>  one 16-byte header per model
+      (start of its model, params, ops, xip)
+  then for each model: 4-byte model length,
+      the .tflite model, then its params
   all nibble-swapped
 end note
 

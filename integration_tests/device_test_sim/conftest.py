@@ -49,9 +49,14 @@ def demo_text(config):
         for case in cases:
             sets.setdefault(case.test_set, set()).add(case.tier)
         sets_line = "; ".join(f"{name} ({', '.join(sorted(tiers))})" for name, tiers in sets.items())
+        # A real case, so that the example commands keep working when the test sets change.
+        wanted = ("ci", "XS3A", "xsim")
+        example = next((c for c in cases if (c.tier, c.arch_target, c.device_target) == wanted),
+                       cases[0])
+        example_id, example_set = example.id, example.test_set
     except test_parser.TestSetError as error:
         sets_line = f"cannot read test_sets.yaml: {error}"
-    example = "basic_test_set/8x8/test_avgpool2d/test_avgpool2d_0.tflite-XS3A-xsim-tc5-random"
+        example_id, example_set = "<test ID>", "<test set>"
     return f"""
 device_test_sim quick reference (run from the repository root)
 
@@ -68,14 +73,14 @@ device_test_sim quick reference (run from the repository root)
     {test} --arch-target XS3A --device-target xsim --thread-count 5 --input-mode random -k avgpool -s
 
   One exact case, e.g. copied from a Jenkins report
-    pytest "integration_tests/device_test_sim/test_entry.py::test_pipeline[{example}]"
+    pytest "integration_tests/device_test_sim/test_entry.py::test_pipeline[{example_id}]"
 
-  What Jenkins runs for one stage (tier ci, every test set)
-    {test} --tier ci --arch-target VX4B --device-target xsim
+  One test set, the way Jenkins runs each stage (see Jenkinsfile for its test sets)
+    {test} --tier ci --test-set {example_set} --device-target xsim
 
   Run the disabled cases (expected to fail), or another tier
     {test} --tier disabled
-    {test} --tier nightly            (or weekly, ci,nightly, All)
+    {test} --tier ci,disabled        (or All; nightly and weekly once a test set uses them)
 
   Run in parallel / your own settings file
     {test} --device-target ref -n auto

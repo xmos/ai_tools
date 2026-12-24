@@ -207,35 +207,7 @@ def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_mod
 
 # ---------------------------------------------------------------- run
 
-def run_model_host(model_path, input_files, output_files):
-    """xformer output on the host TFLM interpreter:
-    XC_* custom ops -> lib_nn portable C; unconverted built-ins -> TFLM reference kernels."""
-    interpreter = TFLMHostInterpreter()
-    try:
-        interpreter.set_model(model_path=str(model_path))
-
-        input_info = []
-        for idx, host_input_details in enumerate(interpreter.get_input_details()):
-            file_name = input_files[idx]
-            inputs = np.fromfile(file_name, dtype=host_input_details["dtype"]).reshape(host_input_details["shape"])
-            interpreter.set_tensor(idx, inputs)
-            input_info.append((host_input_details, file_name))
-
-        interpreter.invoke()
-
-        output_info = []
-        for idx, output_details in enumerate(interpreter.get_output_details()):
-            outputs = interpreter.get_tensor(output_details["index"]).copy()
-            file_name = output_files[idx]
-            outputs.tofile(file_name)
-            output_info.append((output_details, file_name))
-
-        return input_info, output_info
-    finally:
-        interpreter.close()
-
-
-def run_model_reference(model, input_files, output_files):
+def run_model_host_tflite(model, input_files, output_files):
     """ORIGINAL model (no xcore-opt) on TensorFlow Lite, in-process on the host.
     Backend: TFLite's builtin reference kernels (BUILTIN_REF; no XNNPACK/optimised kernels)."""
     import tensorflow as tf
@@ -260,7 +232,35 @@ def run_model_reference(model, input_files, output_files):
     return ref_out_files
 
 
-def run_model_xsim(model_binary_path, work_dir):
+def run_model_ref_kernel(model_path, input_files, output_files):
+    """xformer output on the host TFLM interpreter:
+    XC_* custom ops -> lib_nn portable C; unconverted built-ins -> TFLM reference kernels."""
+    interpreter = TFLMHostInterpreter()
+    try:
+        interpreter.set_model(model_path=str(model_path))
+
+        input_info = []
+        for idx, host_input_details in enumerate(interpreter.get_input_details()):
+            file_name = input_files[idx]
+            inputs = np.fromfile(file_name, dtype=host_input_details["dtype"]).reshape(host_input_details["shape"])
+            interpreter.set_tensor(idx, inputs)
+            input_info.append((host_input_details, file_name))
+
+        interpreter.invoke()
+
+        output_info = []
+        for idx, output_details in enumerate(interpreter.get_output_details()):
+            outputs = interpreter.get_tensor(output_details["index"]).copy()
+            file_name = output_files[idx]
+            outputs.tofile(file_name)
+            output_info.append((output_details, file_name))
+
+        return output_info
+    finally:
+        interpreter.close()
+
+
+def run_model_device_kernel(model_binary_path, work_dir):
     """Device build in xsim: XC_* ops -> lib_nn xcore implementations (VPU asm);
     unconverted built-ins -> TFLM kernels built for xcore. Inputs/outputs via work_dir files."""
     result = subprocess.run(
@@ -365,12 +365,12 @@ def model_driver(case):
     input_files, host_output_files, target_output_files, reduction = prepare_inputs_outputs(
         exported_model, work_dir, case.input_mode, source_model=case.model)
 
-    _, host_outputs_info = run_model_host(exported_model, input_files, host_output_files)
-
+    host_outputs_info = run_model_host_tflite(case.model, input_files, host_output_files)
+    
     if case.device_target == "ref":
-        run_model_reference(case.model, input_files, target_output_files)
+        run_model_ref_kernel(exported_model, input_files, target_output_files)
     else:
-        run_model_xsim(model_binary_path, work_dir)
+        run_model_device_kernel(model_binary_path, work_dir)
 
     out_pairs = []
     for idx, (output_details, host_out_file) in enumerate(host_outputs_info):

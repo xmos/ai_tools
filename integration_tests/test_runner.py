@@ -1,11 +1,11 @@
 """Run the Jenkins daily host and device model tests locally."""
 
 import platform
-import subprocess
 from pathlib import Path
 
 import pytest
 
+from board_reset import reset_boards
 from runner import test_model as run_model
 
 
@@ -69,11 +69,7 @@ def reset_device(request):
     def reset_for_group(group):
         nonlocal last_group
         if group != last_group:
-            subprocess.run(
-                ["xtagctl", "reset_all", "XCORE-AI-EXPLORER"],
-                cwd=ROOT_DIR,
-                check=True,
-            )
+            reset_boards()
             last_group = group
 
     return reset_for_group

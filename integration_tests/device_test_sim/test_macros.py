@@ -1,7 +1,7 @@
 from pathlib import Path
 
 cwd = Path(__file__).resolve().parent
-
+FIX_INPUT_FILES = [] # for local debugging: must be in npy format and match the model input shape and dtype and order if offerred here
 # Per-architecture build settings.
 ARCH_BOARD = {
     "XS3A": "XK-EVK-XU316",
@@ -39,6 +39,14 @@ REDUCTION_OPS = frozenset({
     "FULLY_CONNECTED", "BATCH_MATMUL",
     "LSTM", "UNIDIRECTIONAL_SEQUENCE_LSTM", "BIDIRECTIONAL_SEQUENCE_LSTM",
     "RNN", "UNIDIRECTIONAL_SEQUENCE_RNN", "BIDIRECTIONAL_SEQUENCE_RNN", "SVDF",
+})
+
+# Ops that sort or select by value: equal input values may come out in a different order on host and
+# target. ARG_MAX / ARG_MIN are not listed: they always pick the first of equal values.
+TIE_SENSITIVE_OPS = frozenset({
+    "TFLite_Detection_PostProcess",
+    "NON_MAX_SUPPRESSION_V4", "NON_MAX_SUPPRESSION_V5",
+    "TOPK_V2",
 })
 
 

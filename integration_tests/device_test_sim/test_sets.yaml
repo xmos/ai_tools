@@ -66,8 +66,12 @@ presets:
 
 test_sets:
 
-  - test_set: basic_test_set
-    preset: xsim_ref_ci_default
+  - test_set: vx4_xsim_ref
+    arch_target: VX4B
+    device_target: [xsim, ref]
+    thread_count: All
+    input_mode: random
+    tier: ci
     models:
       - 8x8/test_add/test_add_0.tflite
       - 8x8/test_avgpool2d/test_avgpool2d_0.tflite
@@ -95,6 +99,49 @@ test_sets:
       - custom_models/transpose4.tflite
       - custom_models/transpose5.tflite
 
+  
+  - test_set: xs3_xsim_ref
+    arch_target: XS3A
+    device_target: [xsim, ref]
+    thread_count: All
+    input_mode: random
+    tier: ci
+    models:
+    # ported from device XS3 tests
+      - 8x8/test_broadcast
+      - 8x8/test_mean
+      - 8x8/test_concatenate
+      - 8x8/test_lstm
+      - 8x8/test_softmax
+      - 8x8/test_detection_postprocess
+      - 8x8/test_lstm
+      - 16x8/test_mean
+      - 16x8/test_transpose
+      - 16x8/test_conv2d
+      - 16x8/test_transpose_conv
+    # inherited from initial xsim test, deduplicate same ones
+      - 8x8/test_add/test_add_0.tflite
+      - 8x8/test_avgpool2d/test_avgpool2d_0.tflite
+      - 8x8/test_conv2d/test_conv2d_0.tflite
+      - 8x8/test_conv2d_1x1/test_conv2d_1x1_0.tflite
+      - 8x8/test_depthwise_conv2d/test_depthwise_conv2d_0.tflite
+      - 8x8/test_fully_connected/test_fully_connected_0.tflite
+      - 8x8/test_maxpool2d/test_maxpool2d_0.tflite
+      - 8x8/test_mul/test_mul_1.tflite
+      - 8x8/test_padded_conv2d/test_padded_conv2d_0.tflite
+      - 8x8/test_relu/test_relu_0.tflite
+      - 8x8/test_sigmoid/test_sigmoid_0.tflite
+      - 8x8/test_sub/test_sub_0.tflite
+      - 8x8/test_tanh/test_tanh_0.tflite
+      - float32/test_pad/test_pad_21.tflite
+      - float32/test_slice/test_slice_13.tflite
+      - custom_models/kws_model.tflite
+      - custom_models/vnr_model.tflite
+      - custom_models/transpose2.tflite
+      - custom_models/transpose3.tflite
+      - custom_models/transpose4.tflite
+      - custom_models/transpose5.tflite
+
   - test_set: basic_test_set
     preset: xsim_ref_ci_default
     device_target: xsim
@@ -109,6 +156,4 @@ test_sets:
     tier: disabled
     models:
       - bnns/test_bconv2d_int8/test_bconv2d_int8_0.tflite # fails because of Larq custom op LceBconv2d
-      - custom_models/transpose1.tflite # fails because of multi-batch input not supported by xcore-opt
-      
-    
+      - custom_models/transpose1.tflite # fails because of multi-batch input not supported by xcore-opt      

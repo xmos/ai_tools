@@ -1,7 +1,7 @@
 """Compile, run, compare and report for one device_test_sim test case.
 
 Knows nothing about test_sets.yaml or pytest parametrization: every function takes a
-test_parser.Case (or plain values) and does one step of the pipeline.
+FIX_INPUT_FILES = [] # must be in npy format and match the model input shape and dtype and order if offerred here
 """
 
 import contextlib
@@ -27,9 +27,11 @@ from xmos_ai_tools.xinterpreters import TFLMHostInterpreter
 
 # ---------------------------------------------------------------- get macros
 cwd = test_macros.cwd
+FIX_INPUT_FILES = test_macros.FIX_INPUT_FILES
 RANDOM_SEED = test_macros.RANDOM_SEED
 ERR_THRESHOLD = test_macros.ERR_THRESHOLD
 REDUCTION_OPS = test_macros.REDUCTION_OPS
+TIE_SENSITIVE_OPS = test_macros.TIE_SENSITIVE_OPS
 
 ARCH_BOARD = test_macros.ARCH_BOARD
 ARCH_XFORMER_OPTIONS = test_macros.ARCH_XFORMER_OPTIONS
@@ -54,8 +56,12 @@ def get_compile_options(case):
 def convert_model(case, exported_model):
     compiler_options = get_compile_options(case)
     print(f"Export options: {compiler_options}")
+    # The XMOS detection_postprocess kernel accepts int8 inputs only, but the original model feeds it
+    # float32 (after DEQUANTIZE). Its folder holds an int8 version to convert instead, as in ../runner.py.
+    special_model = case.model.with_name("special.tflite.xc")
+    source_model = special_model if special_model.is_file() else case.model
     # xf.convert swallows xcore-opt failures and returns None
-    if xf.convert(case.model, exported_model, compiler_options) != 0:
+    if xf.convert(source_model, exported_model, compiler_options) != 0:
         raise RuntimeError(f"xcore-opt failed to export {case.model.name}")
     if "unoptimized" in str(xf.__compilation_stderr).lower():
         print(xf.__compilation_stderr)
@@ -140,6 +146,26 @@ def has_reduction_op(model_path):
     return not REDUCTION_OPS.isdisjoint(model_op_names(str(model_path)))
 
 
+def has_tie_sensitive_op(model_path):
+    return not TIE_SENSITIVE_OPS.isdisjoint(model_op_names(str(model_path)))
+
+
+def deduplicate_inputs(inputs, count=50):
+    """Make the `count` highest values unique, in the same order; lower values may still repeat.
+
+    Only the top matters to sort / NMS ops, and int8 has too few levels to make every value unique.
+    Float data is returned as is: random floats practically never repeat.
+    """
+    if not np.issubdtype(inputs.dtype, np.integer):
+        return inputs
+    count = min(count, inputs.size)
+    highest = np.iinfo(inputs.dtype).max
+    top = np.argsort(inputs, axis=None, kind="stable")[-count:]
+    result = np.minimum(inputs, highest - count)
+    result.flat[top] = np.arange(highest - count + 1, highest + 1)
+    return result
+
+
 def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_model=None):
     """Write the input files and name the output files.
 
@@ -148,6 +174,7 @@ def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_mod
     """
     interpreter = TFLMHostInterpreter()
     reduction = has_reduction_op(source_model or model_path)
+    tie_sensitive = has_tie_sensitive_op(source_model or model_path)
 
     try:
         interpreter.set_model(model_path=str(model_path))
@@ -155,7 +182,16 @@ def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_mod
         host_output_files = []
         device_output_files = []
         for idx, input_details in enumerate(interpreter.get_input_details()):
-            inputs = generate_input(input_details["shape"], input_details["dtype"], input_mode)
+            if FIX_INPUT_FILES:
+                fixed_input_file = Path(FIX_INPUT_FILES[idx])
+                inputs = np.load(fixed_input_file)
+                assert inputs.shape == tuple(input_details["shape"]) and inputs.dtype == input_details["dtype"], (
+                    f"{fixed_input_file}: {inputs.dtype}{inputs.shape} does not match the model input")
+            else:
+                inputs = generate_input(input_details["shape"], input_details["dtype"], input_mode)
+                if input_mode == "random" and tie_sensitive:
+                    inputs = deduplicate_inputs(inputs)
+
             file_name = work_dir / f"input_{idx}.bin"
             inputs.tofile(file_name)
             input_files.append(file_name)

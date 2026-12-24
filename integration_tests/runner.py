@@ -191,7 +191,7 @@ class XFDeviceRuntime(AbstractXFRunner):
         xe_path = DEVICE_TEST_PATH / "bin" / next((DEVICE_TEST_PATH / "bin").glob("*.xe")).name
         # overwriting _interpreter from super()
         dont_throw(self, "_interpreter", "close")
-        subprocess.run(["xrun", "--id", "0", xe_path])
+        subprocess.run(["xrun", "--id", "0", xe_path], check=True)
         self._interpreter = self._connect_io_server()
 
     def _connect_io_server(self, attempts=10, delay=0.5):

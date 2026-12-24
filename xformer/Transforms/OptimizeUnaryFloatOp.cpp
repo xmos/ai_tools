@@ -329,7 +329,7 @@ struct MoveQuantBackwardRank0MulOpPattern
 
       UniformQuantizedType newQType = UniformQuantizedType::get(
         true, outputQType.getStorageType(), rewriter.getF32Type(),
-        outputScale/multiplier, outputZeroPoint,
+        outputScale*multiplier, outputZeroPoint,
         outputQType.getStorageTypeMin(),
         outputQType.getStorageTypeMax());
 

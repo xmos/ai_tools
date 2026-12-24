@@ -258,17 +258,26 @@ struct MoveDequantForwardOverSameInputOpPattern
   }
 };
 
-// Fold float Mul (rank0 const) -> Quant into Quant
-struct FoldMulQuantOpPattern
+// Move quantize backward through rank0 MulOp and replace rank0 MulOp with XC_no_op
+struct MoveQuantBackwardRank0MulOpPattern
     : public OpRewritePattern<TFL::MulOp> {
   using OpRewritePattern::OpRewritePattern;
 
   LogicalResult matchAndRewrite(TFL::MulOp mulOp,
                                 PatternRewriter &rewriter) const override {
-    bool lhsIsFloatTensor = mulOp.getLhs().getType().isa<RankedTensorType>() &&
-                            mulOp.getLhs().getType().cast<RankedTensorType>().getElementType().isF32();
-    bool rhsIsFloatTensor = mulOp.getRhs().getType().isa<RankedTensorType>() &&
-                            mulOp.getRhs().getType().cast<RankedTensorType>().getElementType().isF32();
+
+    if (!mulOp->hasOneUse())
+      return failure();
+
+    // Ensure MulOp didn't fuse with activation function
+    if (mulOp.getFusedActivationFunction() != "NONE")
+      return failure();
+
+    auto userOp = *mulOp->getUsers().begin();
+    auto quantOp = dyn_cast<TFL::QuantizeOp>(userOp);
+    if (!quantOp)
+      return failure();
+
     bool lhsIsRank0Const = mulOp.getLhs().getDefiningOp() && 
                            (dyn_cast<TFL::ConstOp>(mulOp.getLhs().getDefiningOp()) ||
                             dyn_cast<arith::ConstantOp>(mulOp.getLhs().getDefiningOp()));
@@ -276,27 +285,13 @@ struct FoldMulQuantOpPattern
                            (dyn_cast<TFL::ConstOp>(mulOp.getRhs().getDefiningOp()) ||
                             dyn_cast<arith::ConstantOp>(mulOp.getRhs().getDefiningOp()));
 
-    if (!(lhsIsFloatTensor && rhsIsRank0Const) && !(rhsIsFloatTensor && lhsIsRank0Const))
+    if (!(lhsIsRank0Const || rhsIsRank0Const))
       return failure();
 
-    auto lhs = lhsIsFloatTensor ? mulOp.getLhs() : mulOp.getRhs();
-    auto rhs = lhsIsFloatTensor ? mulOp.getRhs() : mulOp.getLhs();
+    auto lhs = lhsIsRank0Const ? mulOp.getRhs() : mulOp.getLhs();
+    auto rhs = lhsIsRank0Const ? mulOp.getLhs() : mulOp.getRhs();
 
-    // Ensure the MulOp has float input tensor
-    auto lhsType = lhs.getType().dyn_cast<RankedTensorType>();
-    if (!lhsType || !lhsType.getElementType().isF32())
-      return failure();
-    // Ensure MulOp didn't fuse with activation function
-    if (mulOp.getFusedActivationFunction() != "NONE")
-      return failure();
-    // Ensure MulOp has a single use
-    if (!mulOp->hasOneUse())
-      return failure();
-    // Ensure after MulOp is QuantizeOp
-    TFL::QuantizeOp quantOp = dyn_cast_or_null<TFL::QuantizeOp>(*mulOp->getUsers().begin());
-    if (!quantOp)
-      return failure();
-
+    // Get rank0 multiplier
     auto rhsDefOp = rhs.getDefiningOp();
     if (!rhsDefOp) return failure();
     float multiplier = 0.0f;
@@ -317,34 +312,45 @@ struct FoldMulQuantOpPattern
       return failure();
     }
 
-    // Get quantOp output scale and zero point
-    RankedTensorType outputType =
+    RankedTensorType quantInputType =
+        quantOp.getInput().getType().dyn_cast<RankedTensorType>();
+    if (!quantInputType)
+      return failure();
+
+    RankedTensorType quantOutputType =
         quantOp.getResult().getType().dyn_cast<RankedTensorType>();
-    auto outputQType =
-        outputType.getElementType().dyn_cast<quant::UniformQuantizedType>();
-    double outputScale = outputQType.getScale();
-    int64_t outputZeroPoint = outputQType.getZeroPoint();
+    if (!quantOutputType)
+      return failure();
 
-    // Create a new Quantize operation
-    UniformQuantizedType newQuantQType = UniformQuantizedType::get(
-      true, outputQType.getStorageType(), rewriter.getF32Type(),
-      outputScale/multiplier, outputZeroPoint,
-      outputQType.getStorageTypeMin(),
-      outputQType.getStorageTypeMax());
+    // Pattern rewrite for UniformQuantizedType
+    if (auto outputQType = quantOutputType.getElementType().dyn_cast<quant::UniformQuantizedType>()) {
+      double outputScale = outputQType.getScale();
+      int64_t outputZeroPoint = outputQType.getZeroPoint();
 
-    auto newQuantResultType = RankedTensorType::get(
-        outputType.getShape(), newQuantQType);
+      UniformQuantizedType newQType = UniformQuantizedType::get(
+        true, outputQType.getStorageType(), rewriter.getF32Type(),
+        outputScale/multiplier, outputZeroPoint,
+        outputQType.getStorageTypeMin(),
+        outputQType.getStorageTypeMax());
 
-    auto newQuantOp = rewriter.create<TFL::QuantizeOp>(
-        mulOp.getLoc(), newQuantResultType, lhs, 
-        TypeAttr::get(newQuantResultType));
+      auto newResultType = RankedTensorType::get(
+          quantOutputType.getShape(), newQType);
 
-    rewriter.replaceOp(quantOp, newQuantOp.getResult());
+      // Create new Quantize op
+      auto newQuantOp = rewriter.create<TFL::QuantizeOp>(
+          mulOp.getLoc(), quantOutputType, lhs, TypeAttr::get(quantOutputType));
 
-    // Remove the fused mul ops
-    rewriter.eraseOp(mulOp);
+      // Create new xc_no_op
+      auto xcNoOp =
+          rewriter.create<NoOp>(quantOp.getLoc(), newResultType, newQuantOp.getResult());
 
-    return success();
+      rewriter.replaceOp(quantOp, xcNoOp.getResult());
+
+      return success();
+    }
+    // TODO: Pattern rewrite for UniformQuantizedPerAxisType
+
+    return failure();
   }
 };
 
@@ -388,7 +394,7 @@ void OptimizeUnaryFloatOp::runOnOperation() {
 
   patterns.insert<MoveDequantForwardOverUnaryOpPattern>(ctx);
   patterns.insert<MoveDequantForwardOverSameInputOpPattern>(ctx);
-  patterns.insert<FoldMulQuantOpPattern>(ctx);
+  patterns.insert<MoveQuantBackwardRank0MulOpPattern>(ctx);
   patterns.insert<FoldDequantQuantPairPattern>(ctx);
 
   (void)applyPatternsAndFoldGreedily(func, std::move(patterns));

@@ -1,10 +1,12 @@
 // RUN: xcore-opt --mlir-io %s --xcore-optimize-unary-float-op | FileCheck %s
 
-// CHECK-LABEL: fold_dequant_mul_quant
+// CHECK-LABEL: func.func @fold_dequant_mul_quant(
 func.func @fold_dequant_mul_quant(%arg0: tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-128>>) -> (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.25:-64>>) {
   // CHECK-NEXT: [[DEQUANT_MUL_RESULT:%[0-9]+]] = "tfl.quantize"(%arg0)
+  // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 5.000000e-01:-64>>
+  // CHECK-NEXT: [[DEQUANT_MUL_NO_OP:%[0-9]+]] = "xc.no_op"([[DEQUANT_MUL_RESULT]])
   // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 2.500000e-01:-64>>
-  // CHECK-NEXT: return [[DEQUANT_MUL_RESULT]] :
+  // CHECK-NEXT: return [[DEQUANT_MUL_NO_OP]] :
   // CHECK-NEXT: }
   %0 = "tfl.dequantize"(%arg0) : (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-128>>) -> tensor<?x45x80x16xf32>
   %1 = arith.constant dense<2.0> : tensor<f32>
@@ -15,11 +17,13 @@ func.func @fold_dequant_mul_quant(%arg0: tensor<?x45x80x16x!quant.uniform<i8:f32
   return %5 : tensor<?x45x80x16x!quant.uniform<i8:f32, 0.25:-64>>
 }
 
-// CHECK-LABEL: fold_mul_quant
+// CHECK-LABEL: func.func @fold_mul_quant(
 func.func @fold_mul_quant(%arg0: tensor<?x45x80x16xf32>) -> (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-64>>) {
   // CHECK-NEXT: [[MUL_RESULT:%[0-9]+]] = "tfl.quantize"(%arg0)
+  // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 5.000000e-01:-64>>
+  // CHECK-NEXT: [[MUL_NO_OP:%[0-9]+]] = "xc.no_op"([[MUL_RESULT]])
   // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 1.250000e-01:-64>>
-  // CHECK-NEXT: return [[MUL_RESULT]] :
+  // CHECK-NEXT: return [[MUL_NO_OP]] :
   // CHECK-NEXT: }
   %0 = arith.constant dense<4.0> : tensor<f32>
   %1 = "tfl.mul"(%0, %arg0) {fused_activation_function = "NONE"} : (tensor<f32>, tensor<?x45x80x16xf32>) -> tensor<?x45x80x16xf32>
@@ -29,11 +33,13 @@ func.func @fold_mul_quant(%arg0: tensor<?x45x80x16xf32>) -> (tensor<?x45x80x16x!
   return %4 : tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-64>>
 }
 
-// CHECK-LABEL: fold_mul_quant_lhs_const
+// CHECK-LABEL: func.func @fold_mul_quant_lhs_const(
 func.func @fold_mul_quant_lhs_const(%arg0: tensor<?x45x80x16xf32>) -> (tensor<?x45x80x16x!quant.uniform<i8:f32, 0.125:-64>>) {
   // CHECK-NEXT: [[MUL_RESULT:%[0-9]+]] = "tfl.quantize"(%arg0)
+  // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 5.000000e-01:-64>>
+  // CHECK-NEXT: [[MUL_NO_OP:%[0-9]+]] = "xc.no_op"([[MUL_RESULT]])
   // CHECK-SAME: -> tensor<?x45x80x16x!quant.uniform<i8:f32, 1.250000e-01:-64>>
-  // CHECK-NEXT: return [[MUL_RESULT]] :
+  // CHECK-NEXT: return [[MUL_NO_OP]] :
   // CHECK-NEXT: }
   %0 = arith.constant dense<4.0> : tensor<f32>
   %1 = "tfl.mul"(%arg0, %0) {fused_activation_function = "NONE"} : (tensor<?x45x80x16xf32>, tensor<f32>) -> tensor<?x45x80x16xf32>

@@ -74,12 +74,13 @@ def runTestsDevice(Map options) {
   }
 }
 
-def runTestsDeviceXsim(Map options) {
+def runTestsDeviceXsimRef(Map options) {
   def test_path = 'integration_tests/device_test_sim/test_entry.py'
   def flash_test_path = 'integration_tests/device_test_flash'
   def junit_options = '-o junit_logging=all -o junit_log_passing_tests=true'
   // test sets are defined in integration_tests/device_test_sim/test_sets.yaml
-  def xs3_tests = '--tier ci --test-set xs3_xsim_ref'
+  def xs3_ref_tests = '--tier ci --test-set xs3_ref'
+  def xs3_xsim_tests = '--tier ci --test-set xs3_xsim'
   def vx4_tests = '--tier ci --test-set vx4_xsim_ref'
   setupRepo()
   createVenv(reqFile: 'integration_tests/requirements.txt')
@@ -88,10 +89,10 @@ def runTestsDeviceXsim(Map options) {
     try {
       withTools(params.TOOLS_VERSION_XS) {
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-          runPytest("${test_path} ${xs3_tests} --device-target ref --junit-prefix=REF-XS3 ${junit_options}")
+          runPytest("${test_path} ${xs3_ref_tests} --device-target ref --junit-prefix=REF-XS3 ${junit_options}")
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
-          runPytest("${test_path} ${xs3_tests} --device-target xsim --junit-prefix=xsim_xs3a ${junit_options}")
+          runPytest("${test_path} ${xs3_xsim_tests} --device-target xsim --junit-prefix=xsim_xs3a ${junit_options}")
         }
         catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
           runPytest("${flash_test_path} --hw-target XK-EVK-XU316 --junit-prefix=flash_xs3a ${junit_options}")
@@ -342,7 +343,7 @@ pipeline {
             stage('Device Test') {
               agent {label 'xcore.ai-explorer && lpddr && !macos'}
               steps {script {dir('sandbox/ai_tools') {
-                runTestsDeviceXsim(wheelStash: 'linux_wheel')
+                runTestsDeviceXsimRef(wheelStash: 'linux_wheel')
                 runTestsDevice(wheelStash: 'linux_wheel')
               }}}
               post {

@@ -24,7 +24,7 @@ HOST_TESTS = (
     ("bnns", 5, True, True),
     ("complex_models/8x8/test_mobilenet_v2", 5, False, True),
 )
-# Operator and LSTM models run in xsim instead: test_set xs3_xsim_ref in
+# Operator and LSTM models run in xsim instead: test_set xs3_xsim in
 # device_test_sim/test_sets.yaml.
 DEVICE_TESTS = (
     ("complex_models/8x8/test_cnn_classifier", 1),

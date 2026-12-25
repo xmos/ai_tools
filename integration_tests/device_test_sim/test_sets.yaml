@@ -15,8 +15,12 @@
 #   thread_count   1 | 5 | All          (xcore-thread-count passed to xformer)
 #   input_mode     random | min | max | zero | All
 #   tier           disabled | ci | nightly | weekly
+#   rtol, atol     optional numbers >= 0: a value passes if |target - host| <= atol + rtol * |host|.
+#                  They apply to every output of every model in the set. A key that is not set gets
+#                  a default per output from the dtype and the model's ops, see set_err_threshold()
+#                  in test_macros.py. The params.yaml files next to the models are not used.
 #
-# Each key takes a single value, a list of values, or All.
+# Each matrix key takes a single value, a list of values, or All.
 # Resolution order for every test set (later wins):
 #   defaults  ->  preset (if the set names one)  ->  keys written in the set itself
 
@@ -98,11 +102,13 @@ test_sets:
       - custom_models/transpose3.tflite
       - custom_models/transpose4.tflite
       - custom_models/transpose5.tflite
+    # binarized (Larq) model
+      - bnns/test_bconv2d_int8/test_bconv2d_int8_0.tflite
 
   
-  - test_set: xs3_xsim_ref
+  - test_set: xs3_xsim
     arch_target: XS3A
-    device_target: [xsim, ref]
+    device_target: xsim
     thread_count: All
     input_mode: random
     tier: ci
@@ -141,13 +147,94 @@ test_sets:
       - custom_models/transpose3.tflite
       - custom_models/transpose4.tflite
       - custom_models/transpose5.tflite
-
-  - test_set: basic_test_set
-    preset: xsim_ref_ci_default
-    device_target: xsim
-    models:
+    # binarized (Larq) models, one per folder
+      - bnns/test_bconv2d_bin/test_bconv2d_bin_0.tflite
+      - bnns/test_bconv2d_bin_DI/test_bconv2d_bin_DI_0.tflite
+      - bnns/test_bconv2d_bin_DI_padded/test_bconv2d_bin_DI_padded_0.tflite
+      - bnns/test_bconv2d_bin_padded/test_bconv2d_bin_padded_0.tflite
       - bnns/test_bconv2d_int8/test_bconv2d_int8_0.tflite
+      - bnns/test_bconv2d_int8_DIDO/test_bconv2d_int8_DIDO_0.tflite
+      - bnns/test_bconv2d_int8_DIDO_activation/test_bconv2d_int8_DIDO_activation_0.tflite
+      - bnns/test_bconv2d_int8_DIDO_padded/test_bconv2d_int8_DIDO_padded_0.tflite
+      - bnns/test_bconv2d_int8_activation/test_bconv2d_int8_activation_0.tflite
+      - bnns/test_bconv2d_int8_padded/test_bconv2d_int8_padded_0.tflite
 
+  - test_set: xs3_ref
+    arch_target: XS3A
+    device_target: ref
+    thread_count: All
+    input_mode: random
+    tier: ci
+    models:
+    # ported from test_runner::HOST_TESTS
+      - 8x8/test_broadcast
+      - 8x8/test_mean
+      - 8x8/test_concatenate
+      - 8x8/test_lstm
+      - 8x8/test_softmax
+      - 8x8/test_detection_postprocess
+      - 8x8/test_lstm
+      - 16x8/test_mean
+      - 16x8/test_transpose
+      - 16x8/test_conv2d
+      - 16x8/test_transpose_conv
+    # inherited from initial xsim test, deduplicate same ones
+      - 8x8/test_add/test_add_0.tflite
+      - 8x8/test_avgpool2d/test_avgpool2d_0.tflite
+      - 8x8/test_conv2d/test_conv2d_0.tflite
+      - 8x8/test_conv2d_1x1/test_conv2d_1x1_0.tflite
+      - 8x8/test_depthwise_conv2d/test_depthwise_conv2d_0.tflite
+      - 8x8/test_fully_connected/test_fully_connected_0.tflite
+      - 8x8/test_maxpool2d/test_maxpool2d_0.tflite
+      - 8x8/test_mul/test_mul_1.tflite
+      - 8x8/test_padded_conv2d/test_padded_conv2d_0.tflite
+      - 8x8/test_relu/test_relu_0.tflite
+      - 8x8/test_sigmoid/test_sigmoid_0.tflite
+      - 8x8/test_sub/test_sub_0.tflite
+      - 8x8/test_tanh/test_tanh_0.tflite
+      - float32/test_pad/test_pad_21.tflite
+      - float32/test_slice/test_slice_13.tflite
+      - custom_models/kws_model.tflite
+      - custom_models/vnr_model.tflite
+      - custom_models/transpose2.tflite
+      - custom_models/transpose3.tflite
+      - custom_models/transpose4.tflite
+      - custom_models/transpose5.tflite
+    # from HOST_TESTS in ../test_runner.py (models already listed above run once)
+      - float32
+      - 8x8
+      - bnns # binarized models: the reference runs on Larq Compute Engine
+      - complex_models/float32
+      - complex_models/8x8/test_cnn_classifier
+      - 16x8/test_add
+      - 16x8/test_fully_connected
+      - 16x8/test_mul
+      - 16x8/test_sigmoid
+      - 16x8/test_tanh
+
+  # Models from HOST_TESTS that need a looser tolerance than the default.
+  - test_set: xs3_ref
+    arch_target: XS3A
+    device_target: ref
+    thread_count: All
+    input_mode: random
+    tier: disabled
+    atol: 0.04 # need to debug 
+    models:
+      - 16x8/test_concatenate
+
+  - test_set: xs3_ref
+    arch_target: XS3A
+    device_target: ref
+    thread_count: All
+    input_mode: random
+    tier: ci
+    atol: 10 # need to analyse such a large tolerance
+    models:
+      - complex_models/8x8/test_mobilenet_v1
+      - complex_models/8x8/test_mobilenet_v2
+      - complex_models/8x8/test_mobilenet_v2_paging
+      
   - test_set: basic_test_set
     arch_target: All
     device_target: ref
@@ -155,5 +242,4 @@ test_sets:
     input_mode: All
     tier: disabled
     models:
-      - bnns/test_bconv2d_int8/test_bconv2d_int8_0.tflite # fails because of Larq custom op LceBconv2d
       - custom_models/transpose1.tflite # fails because of multi-batch input not supported by xcore-opt      

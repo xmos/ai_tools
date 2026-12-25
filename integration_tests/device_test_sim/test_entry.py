@@ -18,7 +18,7 @@ from test_utilities import compare_outputs, model_driver
 
 def test_pipeline(case, request):
     # Report columns (test_set, model, targets, input mode) are added in conftest.py.
-    out_pairs, has_reduction_op = model_driver(case)
-    all_match, outputs_summary = compare_outputs(out_pairs, has_reduction_op)
+    out_pairs, err_thresholds = model_driver(case)
+    all_match, outputs_summary = compare_outputs(out_pairs, err_thresholds)
     request.node.user_properties.append(("outputs", outputs_summary))
     assert all_match, "outputs differ beyond tolerance, see the report for details"

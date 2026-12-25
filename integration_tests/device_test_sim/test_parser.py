@@ -6,6 +6,7 @@ entry that caused them, so a bad file fails at collection time, before anything 
 """
 
 import itertools
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,8 +26,11 @@ MATRIX = {
     "input_mode": INPUT_MODES,
 }
 
+TOLERANCE_KEYS = ("rtol", "atol")  # optional: None means test_macros.set_err_threshold() decides
+
 SETTING_KEYS = {*MATRIX, "tier"}
-ENTRY_KEYS = {"test_set", "preset", "models", *SETTING_KEYS}
+ALL_SETTING_KEYS = {*SETTING_KEYS, *TOLERANCE_KEYS}
+ENTRY_KEYS = {"test_set", "preset", "models", *ALL_SETTING_KEYS}
 TOP_KEYS = {"version", "model_root", "defaults", "presets", "test_sets"}
 
 
@@ -44,6 +48,8 @@ class Case:
     thread_count: int
     input_mode: str
     tier: str
+    rtol: float | None = None
+    atol: float | None = None
 
     @property
     def id(self):
@@ -84,6 +90,19 @@ def check_tier(tier, where):
         raise TestSetError(f"{where}: tier must be one of {list(TIERS)}, got {tier!r}")
 
 
+def parse_tolerance(value, key, where):
+    """Number >= 0, or None if not set. YAML loads 1e-5 (no dot) as text, so text is converted too."""
+    if value is None:
+        return None
+    try:
+        number = math.nan if isinstance(value, bool) else float(value)
+    except (TypeError, ValueError):
+        number = math.nan
+    if not (math.isfinite(number) and number >= 0):
+        raise TestSetError(f"{where}: {key} must be a number >= 0, got {value!r}")
+    return number
+
+
 def expand_models(models, model_root, where):
     if not isinstance(models, list) or not models:
         raise TestSetError(f"{where}: models must be a non-empty list")
@@ -113,10 +132,10 @@ def load_cases(path):
     model_root = (path.parent / cfg.get("model_root", ".")).resolve()
 
     defaults = cfg.get("defaults", {})
-    check_keys(defaults, SETTING_KEYS, "defaults")
+    check_keys(defaults, ALL_SETTING_KEYS, "defaults")
     presets = cfg.get("presets", {}) or {}
     for name, preset in presets.items():
-        check_keys(preset, SETTING_KEYS, f"preset {name}")
+        check_keys(preset, ALL_SETTING_KEYS, f"preset {name}")
 
     cases = {}  # matrix_key -> (Case, entry description)
     for n, entry in enumerate(cfg.get("test_sets") or [], 1):
@@ -131,16 +150,18 @@ def load_cases(path):
         if preset_name is not None and preset_name not in presets:
             raise TestSetError(f"{where}: unknown preset {preset_name!r}, defined: {sorted(presets)}")
         settings = {**defaults, **presets.get(preset_name, {}),
-                    **{k: v for k, v in entry.items() if k in SETTING_KEYS}}
+                    **{k: v for k, v in entry.items() if k in ALL_SETTING_KEYS}}
         missing = SETTING_KEYS - set(settings)
         if missing:
             raise TestSetError(f"{where}: no value for {sorted(missing)} (not in defaults, preset or entry)")
         check_tier(settings["tier"], where)
 
+        tolerances = {k: parse_tolerance(settings.get(k), k, where) for k in TOLERANCE_KEYS}
+
         axes = [parse_values(settings[k], k, where) for k in MATRIX]
         for (model, model_name), *values in itertools.product(
                 expand_models(entry.get("models"), model_root, where), *axes):
-            case = Case(name, model, model_name, *values, tier=settings["tier"])
+            case = Case(name, model, model_name, *values, tier=settings["tier"], **tolerances)
             previous = cases.get(case.matrix_key)
             if previous and previous[0] != case:
                 raise TestSetError(

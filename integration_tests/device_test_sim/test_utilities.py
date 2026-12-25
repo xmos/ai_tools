@@ -29,8 +29,6 @@ from xmos_ai_tools.xinterpreters import TFLMHostInterpreter
 cwd = test_macros.cwd
 FIX_INPUT_FILES = test_macros.FIX_INPUT_FILES
 RANDOM_SEED = test_macros.RANDOM_SEED
-ERR_THRESHOLD = test_macros.ERR_THRESHOLD
-REDUCTION_OPS = test_macros.REDUCTION_OPS
 TIE_SENSITIVE_OPS = test_macros.TIE_SENSITIVE_OPS
 
 ARCH_BOARD = test_macros.ARCH_BOARD
@@ -49,7 +47,12 @@ def get_compile_options(case):
     if config_path.is_file():
         with config_path.open() as config_file:
             custom_options = yaml.safe_load(config_file) or {}
-        options.extend(custom_options.get(ARCH_BOARD[case.arch_target], {}).items())
+        model_options = custom_options.get(ARCH_BOARD[case.arch_target], {})
+        # xcore-opt silently uses the last value of a repeated option, so the model file would win.
+        reserved = {name for name, _ in options} & set(model_options)
+        if reserved:
+            raise ValueError(f"{config_path}: {sorted(reserved)} must be set in test_sets.yaml, not here")
+        options.extend(model_options.items())
     return options
 
 
@@ -142,10 +145,6 @@ def model_op_names(model_path):
     return frozenset(names)
 
 
-def has_reduction_op(model_path):
-    return not REDUCTION_OPS.isdisjoint(model_op_names(str(model_path)))
-
-
 def has_tie_sensitive_op(model_path):
     return not TIE_SENSITIVE_OPS.isdisjoint(model_op_names(str(model_path)))
 
@@ -166,21 +165,28 @@ def deduplicate_inputs(inputs, count=50):
     return result
 
 
-def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_model=None):
-    """Write the input files and name the output files.
+def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_model=None,
+                           rtol=None, atol=None):
+    """Write the input files, name the output files and set the error threshold of every output.
 
-    source_model: the original model, checked for reduction ops (default: model_path). The original
+    Returns (input_files, host_output_files, device_output_files, err_thresholds), where
+    err_thresholds holds one [RTOL, ATOL] per output, see test_macros.set_err_threshold().
+
+    source_model: the original model, checked for the ops it uses (default: model_path). The original
     is used because xformer replaces converted ops with XC_* custom ops.
+    rtol, atol: values set in test_sets.yaml, None to use the defaults per output.
     """
     interpreter = TFLMHostInterpreter()
-    reduction = has_reduction_op(source_model or model_path)
-    tie_sensitive = has_tie_sensitive_op(source_model or model_path)
+    source_model = source_model or model_path
+    op_names = model_op_names(str(source_model))
+    tie_sensitive = has_tie_sensitive_op(source_model)
 
     try:
         interpreter.set_model(model_path=str(model_path))
         input_files = []
         host_output_files = []
         device_output_files = []
+        err_thresholds = []
         for idx, input_details in enumerate(interpreter.get_input_details()):
             if FIX_INPUT_FILES:
                 fixed_input_file = Path(FIX_INPUT_FILES[idx])
@@ -196,16 +202,43 @@ def prepare_inputs_outputs(model_path, work_dir, input_mode="random", source_mod
             inputs.tofile(file_name)
             input_files.append(file_name)
 
-        for idx, _ in enumerate(interpreter.get_output_details()):
+        for idx, output_details in enumerate(interpreter.get_output_details()):
             host_output_files.append(work_dir / f"output_{idx}.bin")
             device_output_files.append(work_dir / f"device_output_{idx}.bin")
+            err_thresholds.append(test_macros.set_err_threshold(
+                output_details["dtype"], op_names, rtol, atol))
 
-        return input_files, host_output_files, device_output_files, reduction
+        return input_files, host_output_files, device_output_files, err_thresholds
     finally:
         interpreter.close()
 
 
 # ---------------------------------------------------------------- run
+
+def has_larq_op(model_path):
+    return any(name.startswith("Lce") for name in model_op_names(str(model_path)))
+
+
+def run_model_host_larq(model, input_files, output_files):
+    """ORIGINAL binarized model (Lce* custom ops) on Larq Compute Engine, in-process on the host.
+    Backend: LCE's reference bconv kernel; TFLite builtin kernels for the other ops."""
+    import larq_compute_engine as lce
+
+    interp = lce.testing.Interpreter(
+        Path(model).read_bytes(), num_threads=1, use_reference_bconv=True)
+    inputs = [np.fromfile(f, dtype=dtype).reshape(shape)
+              for f, dtype, shape in zip(input_files, interp.input_types, interp.input_shapes)]
+    outputs = interp.predict(inputs)
+    if isinstance(outputs, np.ndarray):  # a single output is returned without a list
+        outputs = [outputs]
+
+    ref_out_files = []
+    for output, dtype, shape, file_name in zip(
+            outputs, interp.output_types, interp.output_shapes, output_files):
+        output.astype(dtype, copy=False).tofile(file_name)
+        ref_out_files.append(({"dtype": dtype, "shape": shape}, file_name))
+    return ref_out_files
+
 
 def run_model_host_tflite(model, input_files, output_files):
     """ORIGINAL model (no xcore-opt) on TensorFlow Lite, in-process on the host.
@@ -272,14 +305,6 @@ def run_model_device_kernel(model_binary_path, work_dir):
         check=True,
     )
     print(result.stdout, end="")
-
-
-def set_error_thresholds(dtype, has_reduction_op):
-    if np.issubdtype(dtype, np.floating):
-        if has_reduction_op:
-            return ERR_THRESHOLD["FLOAT_RTOL_REDUCTION"], ERR_THRESHOLD["FLOAT_ATOL_REDUCTION"]
-        return ERR_THRESHOLD["FLOAT_RTOL"], ERR_THRESHOLD["FLOAT_ATOL"]
-    return ERR_THRESHOLD["INT8_RTOL"], ERR_THRESHOLD["INT8_ATOL"]
 
 
 # ---------------------------------------------------------------- pipeline
@@ -351,7 +376,8 @@ def prepare_model(case, work_dir):
 
 
 def model_driver(case):
-    """Export, build and run one case. Returns [(host_outputs, target_outputs), ...] per output."""
+    """Export, build and run one case. Returns (out_pairs, err_thresholds):
+    one (host_outputs, target_outputs) and one [RTOL, ATOL] per output."""
     if case.device_target not in ("ref", "xsim"):
         raise NotImplementedError(f"device_target {case.device_target!r} has no runner yet")
     build_dir = cwd / "build"
@@ -362,10 +388,12 @@ def model_driver(case):
 
     exported_model, model_binary_path = prepare_model(case, work_dir)
 
-    input_files, host_output_files, target_output_files, reduction = prepare_inputs_outputs(
-        exported_model, work_dir, case.input_mode, source_model=case.model)
+    input_files, host_output_files, target_output_files, err_thresholds = prepare_inputs_outputs(
+        exported_model, work_dir, case.input_mode, source_model=case.model,
+        rtol=case.rtol, atol=case.atol)
 
-    host_outputs_info = run_model_host_tflite(case.model, input_files, host_output_files)
+    run_model_host = run_model_host_larq if has_larq_op(case.model) else run_model_host_tflite
+    host_outputs_info = run_model_host(case.model, input_files, host_output_files)
     
     if case.device_target == "ref":
         run_model_ref_kernel(exported_model, input_files, target_output_files)
@@ -379,18 +407,18 @@ def model_driver(case):
         target_outputs = np.fromfile(target_output_files[idx], dtype=dtype).reshape(shape)
         out_pairs.append((host_outputs, target_outputs))
     
-    return out_pairs, reduction
+    return out_pairs, err_thresholds
 
 
 # ---------------------------------------------------------------- compare
 
 
-def compare_outputs(out_pairs, has_reduction_op):
-    """Compare every output pair. Returns (all_match, per-output statistics for the report)."""
+def compare_outputs(out_pairs, err_thresholds):
+    """Compare every output pair within its [RTOL, ATOL]. Returns (all_match, per-output statistics for the report)."""
     is_match = []
     outputs = []
-    for idx, (host_outputs, sim_outputs) in enumerate(out_pairs):
-        rtol, atol = set_error_thresholds(host_outputs.dtype, has_reduction_op)
+    for idx, ((host_outputs, sim_outputs), (rtol, atol)) in enumerate(
+            zip(out_pairs, err_thresholds, strict=True)):
         host_values = host_outputs.astype(np.float64)
         sim_values = sim_outputs.astype(np.float64)
 

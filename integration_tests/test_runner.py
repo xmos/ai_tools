@@ -11,6 +11,7 @@ from runner import test_model as run_model
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 MODELS_DIR = ROOT_DIR / "integration_tests" / "models"
+# need to be independent of the test script, put it in CI test set, nightly test set, etc.
 HOST_TESTS = (
     ("float32", 1, False, False),
     ("16x8", 5, False, False),
@@ -23,20 +24,11 @@ HOST_TESTS = (
     ("bnns", 5, True, True),
     ("complex_models/8x8/test_mobilenet_v2", 5, False, True),
 )
+# Operator and LSTM models run in xsim instead: test_set xs3_xsim in
+# device_test_sim/test_sets.yaml.
 DEVICE_TESTS = (
-    ("8x8/test_broadcast", 1),
-    ("16x8/test_transpose", 5),
-    ("8x8/test_concatenate", 5),
-    ("8x8/test_mean", 1),
-    ("16x8/test_mean", 1),
-    ("8x8/test_lstm", 1),
-    ("8x8/test_lstm", 5),
     ("complex_models/8x8/test_cnn_classifier", 1),
     ("complex_models/8x8/test_cnn_classifier", 5),
-    ("8x8/test_softmax", 5),
-    ("8x8/test_detection_postprocess", 5),
-    ("16x8/test_conv2d", 5),
-    ("16x8/test_transpose_conv", 5),
 )
 
 

@@ -300,10 +300,13 @@ def test_model(
     # read in model from file
     with open(model_path, "rb") as fd:
         model_content = fd.read()
-
+    
+    # register the golden reference interpreter
     if opt_dict["bnn"]:
+        # use lce.testing.Interpreter of TFLite to process Larq's ops in BNN models
         ref_interpreter = BnnInterpreter(model_content)
     else:
+        # use tf.lite.Interpreter to run the original, unconverted tflite model
         ref_interpreter = TFLiteInterpreter(model_content)
 
     # some models are special (such as detection_postprocess), they don't have
@@ -316,10 +319,25 @@ def test_model(
 
     LOGGER.info("Invoking xformer to get xformed model...")
     if opt_dict["compiled"]:
+        # Convert the model with xformer, which also generates model.tflite.cpp/.h
+        # (C++ that runs the model directly, no interpreter). Compile it with g++/clang++
+        # plus compile_test.cpp as main, link libhost_xtflitemicro, run a.out on the host
+        # (no xsim, no device). I/O through files in*/out*, int8 only:
+        #   - XC_* custom ops -> lib_nn portable C implementations (no xcore asm)
+        #   - built-in ops xformer left unconverted -> TFLM's own reference kernels
         xf_runner = XFHostRuntime(model_content, opt_dict["tc"])
     elif opt_dict["device"]:
+        # Convert the model with xformer, copy the generated model.tflite.cpp/.h into
+        # device_test/src, build an .xe with cmake/xcc and run it on a real xcore.ai board
+        # via xrun (no xsim). I/O over USB through IOServer (any dtype):
+        #   - XC_* custom ops -> lib_nn xcore implementations (VPU asm)
+        #   - built-in ops xformer left unconverted -> TFLM's own kernels (built for xcore)
         xf_runner = XFDeviceRuntime(model_content, opt_dict["tc"])
     else:
+        # Convert the model with xformer, then run it on the host with TFLMHostInterpreter(ignore generated model.tflite.cpp/.h)
+        # Backend (TensorFlow Lite Micro, in-process; no xsim, no device):
+        #   - XC_* custom ops -> lib_nn portable C implementations (no xcore asm)
+        #   - built-in ops xformer left unconverted -> TFLM's own reference kernels
         xf_runner = XFHostInterpreter(model_content, opt_dict["tc"], params["COMPILER_FLAGS"])
 
     # Run tests
